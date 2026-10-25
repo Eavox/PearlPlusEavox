@@ -27,6 +27,23 @@ import static com.zenith.command.brigadier.ToggleArgumentType.toggle;
 import static dev.zenith.pearlplus.PearlPlusPlugin.PLUGIN_CONFIG;
 
 public class AutoLoadCommand extends Command {
+    private static boolean canManagePearlPlus(CommandContext context) {
+        var source = context.getSource();
+        boolean client = source == com.zenith.command.api.CommandSources.PLAYER
+            || source == com.zenith.command.api.CommandSources.SPECTATOR;
+        if (client && context.getInGamePlayerInfo() != null) {
+            var session = context.getInGamePlayerInfo().session();
+            if (session != null) {
+                var profile = session.getProfileCache().getProfile();
+                if (dev.zenith.pearlplus.PearlCommandAccess.whitelistedClient(true,
+                    session.isConnected(), session.isLoggedIn(), profile == null ? null : profile.getId(),
+                    uuid -> com.zenith.Globals.PLAYER_LISTS.getWhitelist().contains(uuid))) return true;
+            }
+        }
+        // Preserve existing terminal/Discord/account-owner behavior; never grant other Zenith commands.
+        return Command.validateAccountOwner(context);
+    }
+
     @Override
     public CommandUsage commandUsage() {
         return CommandUsage.builder().name("pearl+").category(CommandCategory.MODULE)
@@ -39,7 +56,7 @@ public class AutoLoadCommand extends Command {
 
     @Override
     public LiteralArgumentBuilder<CommandContext> register() {
-        return command("pearl+").requires(Command::validateAccountOwner)
+        return command("pearl+").requires(AutoLoadCommand::canManagePearlPlus)
             .then(argument("toggle", toggle()).executes(c -> {
                 boolean enabled = getToggle(c, "toggle");
                 PLUGIN_CONFIG.autoLoad.enabled = enabled;

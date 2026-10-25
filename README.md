@@ -1,4 +1,4 @@
-# PearlPlus 1.1.15
+# PearlPlus 1.1.16
 
 Allow selected players to activate registered ZenithProxy pearl loaders through whispers or public chat, without granting account-owner permissions.
 
@@ -12,18 +12,18 @@ On Linux, run these shell commands **from your ZenithProxy folder**:
 
 ```sh
 mkdir -p plugins
-curl -fL --retry 3 -o plugins/PearlPlus-1.1.15.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.15/PearlPlus-1.1.15.jar
+curl -fL --retry 3 -o plugins/PearlPlus-1.1.16.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.16/PearlPlus-1.1.16.jar
 ```
 
 Use Zenith's **Java release channel**. Run `plugins on` in the **Zenith console**, then restart Zenith and run `plugins list` to confirm PearlPlus loaded. Remove older PearlPlus JARs before restarting, but keep the config.
 
-Build with `./gradlew build` (Windows: `gradlew.bat build`). Place `build/libs/PearlPlus-1.1.15.jar` in the proxy's plugins directory, replacing the old PearlPlus JAR, and restart Zenith. Do not keep both plugin versions installed.
+Build with `./gradlew build` (Windows: `gradlew.bat build`). Place `build/libs/PearlPlus-1.1.16.jar` in the proxy's plugins directory, replacing the old PearlPlus JAR, and restart Zenith. Do not keep both plugin versions installed.
 
 Configuration remains in `plugins/config/pearl-plus.json`. Existing `allowed` UUID lists and `alias=target` entries are preserved. The new `playerNames` map caches display names; older entries show UUIDs until a name is learned from an authorized request or an allow command. Listing never requires a network lookup.
 
 ## Management
 
-Commands require the account owner. `pp` is an alias for `pearl+`.
+Commands are available to the account owner and connected Minecraft clients on Zenith's regular whitelist (controlling or spectating). `pp` is an alias for `pearl+`.
 
 ```text
 pp status
@@ -136,7 +136,7 @@ Version 1.1.11 pins the first assignment and recovers unclaimed automatic loader
 
 All PearlPlus setup, refill and pull messages share a queue with at least three seconds between submissions. Redundant loading/completion replies were removed. The refill reply window starts when the prompt is submitted. `pp delay` still controls the minimum wait before the public announcement; other queued messages can delay it further. Public-request templates must include `{player}` or fall back to the named default. Whisper pulls announce exactly `Member of Divinity have been pulled`.
 
-`pp status` and console `[Pearl+ chat]` lines show the last message submitted, or a local send failure. Submission is not confirmation that the Minecraft server delivered it: server mute, chat restrictions and spam filters still apply. No automatic retries or random message suffixes are added.
+`pp status` and console `[Pearl+ chat]` lines show the last message submitted, or a local send failure. Submission is not confirmation that the Minecraft server delivered it: server mute, chat restrictions and spam filters still apply. No automatic retries are added. Since 1.1.16, outgoing PearlPlus chat and whispers receive a random ten-character alphanumeric suffix.
 
 ## Refill and donation controls
 
@@ -161,3 +161,13 @@ At zero pearls, a successful pull requests a donation privately instead of offer
 - **The 256-pearl cutoff is unchanged.** Detection still stops above it, now with explicit status. The saved-chamber limit is also unchanged.
 
 Validation includes mixed old/new pearls, reset isolation, stale messages, queue overload/priorities, loader movement, ownership continuity, inventory receipt matching and the unchanged cutoff. Live 2b2t verification remains necessary.
+
+## Chat suffixes and client permissions (1.1.16)
+
+Every outgoing PearlPlus public message and whisper ends with a fresh random 10-character alphanumeric string, e.g. `Member of Divinity have been pulled K7mP2xR9aQ`. This includes setup, offers, donation requests, confirmations and rejection whispers. Long bodies are shortened to preserve the command prefix and full suffix within the 256-character protocol limit. The three-second queue cooldown stays active. Zenith may additionally apply its own chat formatting settings.
+
+Players connected to the proxy through Minecraft and present on Zenith's **regular whitelist** can now run every PearlPlus management command, including allow, deny, reset, base, toggles and message settings. This works while controlling or spectating. A spectator-only whitelist entry or a PearlPlus base-access entry alone does not grant management permission. Public server chat and incoming whispers do not execute management commands. Existing terminal, Discord and account-owner checks remain, and permissions for other Zenith commands are unchanged.
+
+Use `/pp allow Player crew`, `/pp deny Player crew`, or `/pp base crew` when Zenith slash commands are enabled; otherwise use your configured Zenith in-game command prefix. This change does not enable Zenith's global setting that lets whitelisted players use all account-owner commands.
+
+Zenith in-game commands must be enabled. Spectator clients also remain subject to Zenith's existing spectator command-routing settings. This release changes PearlPlus authorization, not those global settings.

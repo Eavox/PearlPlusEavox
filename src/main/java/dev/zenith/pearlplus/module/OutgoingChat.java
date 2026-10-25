@@ -49,11 +49,10 @@ final class OutgoingChat {
         if (message == null || !message.valid().getAsBoolean()) return;
         try {
             String text = ChatUtil.sanitizeChatMessage(message.text());
-            var packet = message.recipient() == null ? new ServerboundChatPacket(text)
-                : ChatUtil.getWhisperChatPacket(message.recipient(), text);
-            // ChatUtil includes the /w command and player name in the protocol length limit.
-            if (packet.getMessage().length() > 256)
-                packet = new ServerboundChatPacket(packet.getMessage().substring(0, 256));
+            String prefix = message.recipient() == null ? ""
+                : ChatUtil.getWhisperChatPacket(message.recipient(), "").getMessage();
+            if (!prefix.isEmpty() && !prefix.endsWith(" ")) prefix += " ";
+            var packet = new ServerboundChatPacket(dev.zenith.pearlplus.MessageSuffix.append(prefix, text));
             org.geysermc.mcprotocollib.network.packet.Packet outgoing = packet;
             if (packet.getMessage().startsWith("/")) {
                 String command = packet.getMessage().substring(1);
@@ -72,7 +71,7 @@ final class OutgoingChat {
                         done.isSuccess() ? null : new IllegalStateException("packet write failed", done.cause()))));
                 } catch (Exception e) { completions.add(new Completion(message, e)); }
             });
-            status = "Awaiting transport write: " + text;
+            status = "Awaiting transport write: " + packet.getMessage();
         } catch (Exception e) {
             status = "Send failed: " + e.getMessage();
             LOG.error("Pearl+ outgoing message failed", e);
