@@ -20,6 +20,8 @@ public final class AutoPearlDetector {
     private static final class Observation {
         // Bind only on first sight. Never guess ownership from proximity or a reused entity ID.
         Owner owner;
+        Owner remembered;
+        Owner effectiveOwner() { return owner != null ? owner : remembered; }
         final long order;
         Position trigger;
         boolean witnessedSpawn;
@@ -36,7 +38,7 @@ public final class AutoPearlDetector {
         observation.witnessedSpawn=true;
         if (observation.owner == null) observation.owner = owner;
     }
-    public boolean ownedBy(UUID pearl, UUID player) { var observation=observations.get(pearl); return observation!=null && observation.owner!=null && player.equals(observation.owner.uuid()); }
+    public boolean ownedBy(UUID pearl, UUID player) { var observation=observations.get(pearl); return observation!=null && observation.effectiveOwner()!=null && player.equals(observation.effectiveOwner().uuid()); }
     public long unknownOwners() { return observations.values().stream().filter(o -> o.owner == null).count(); }
     public void forget(UUID pearl) { observations.remove(pearl); }
     public void clear() { observations.clear(); }
@@ -52,6 +54,12 @@ public final class AutoPearlDetector {
     }
     public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners, Predicate<UUID> whitelisted,
             Blocks blocks,long now,java.util.function.BiPredicate<UUID,UUID> selectable,boolean allowLatestClaim) {
+        return scan(pearls, owners, whitelisted, blocks, now, selectable, allowLatestClaim, Map.of());
+    }
+
+    public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners, Predicate<UUID> whitelisted,
+            Blocks blocks, long now, java.util.function.BiPredicate<UUID,UUID> selectable, boolean allowLatestClaim,
+            Map<Position, Owner> rememberedOwners) {
         if (pearls.size() > MAX_TRACKED) {
             clear();
             return List.of();
@@ -67,6 +75,7 @@ public final class AutoPearlDetector {
             var visibleOwner = owners.get(pearl.ownerEntityId());
             if (observation.owner != null && visibleOwner != null
                 && observation.owner.uuid().equals(visibleOwner.uuid())) observation.owner = visibleOwner;
+            observation.remembered = null;
             Position trigger = findTrigger(pearl, blocks).orElse(null);
             if (trigger == null) {
                 observation.trigger = null;
@@ -87,10 +96,14 @@ public final class AutoPearlDetector {
         observations.keySet().retainAll(visible);
         List<Candidate> ready = new ArrayList<>();
         for (var entry : byTrigger.entrySet()) {
+            if (entry.getValue().size() == 1) {
+                var observation = observations.get(entry.getValue().getFirst().uuid());
+                observation.remembered = rememberedOwners.get(entry.getKey());
+            }
             Set<UUID> distinctOwners = new HashSet<>();
             boolean unknownOwner = false;
             for (Pearl pearl : entry.getValue()) {
-                Owner owner = observations.get(pearl.uuid()).owner;
+                Owner owner = observations.get(pearl.uuid()).effectiveOwner();
                 if (owner == null || owner.uuid() == null) unknownOwner = true;
                 else distinctOwners.add(owner.uuid());
             }
@@ -107,8 +120,8 @@ public final class AutoPearlDetector {
             for (Pearl pearl : entry.getValue().stream()
                 .sorted(Comparator.comparingLong(p -> observations.get(p.uuid()).order)).toList()) {
                 Observation observation = observations.get(pearl.uuid());
-                if (selectable.test(observation.owner.uuid(), pearl.uuid()) && whitelisted.test(observation.owner.uuid()) && now - observation.since >= SETTLE_TIME) {
-                    ready.add(new Candidate(pearl.uuid(), observation.owner, entry.getKey()));
+                if (selectable.test(observation.effectiveOwner().uuid(), pearl.uuid()) && whitelisted.test(observation.effectiveOwner().uuid()) && now - observation.since >= SETTLE_TIME) {
+                    ready.add(new Candidate(pearl.uuid(), observation.effectiveOwner(), entry.getKey()));
                     break;
                 }
             }

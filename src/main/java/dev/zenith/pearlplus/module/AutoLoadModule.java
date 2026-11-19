@@ -74,6 +74,7 @@ public class AutoLoadModule extends Module {
         }
     }
     private void cancelActiveRequest() {
+        arrival = null; confirmArrival = null;
         requests.cancel();
         activePlayer = null; activeBase = null;
         if (timeout != null) timeout.cancel(false);
@@ -83,6 +84,20 @@ public class AutoLoadModule extends Module {
     private ScheduledThreadPoolExecutor scheduler;
     private ScheduledFuture<?> timeout;
     private ScheduledFuture<?> announcement;
+    private ArrivalWatch arrival;
+    private Runnable confirmArrival;
+    private void observeArrival() {
+        if (arrival == null) return;
+        boolean seen = arrival.sample(ArrivalWatch.locate(activePlayer),System.nanoTime());
+        if (seen && confirmArrival != null) {
+            Runnable confirmed = confirmArrival;
+            arrival = null;
+            confirmArrival = null;
+            if (timeout != null) timeout.cancel(false);
+            timeout = null;
+            confirmed.run();
+        }
+    }
 
     @Override public com.zenith.network.codec.PacketHandlerCodec registerClientPacketHandlerCodec() {
         return com.zenith.network.codec.PacketHandlerCodec.clientBuilder().setId("pearlplus-inventory-receipts").setPriority(-5)
@@ -154,7 +169,7 @@ public class AutoLoadModule extends Module {
         return List.of(of(WhisperChatEvent.class, this::onWhisper),
             of(PublicChatEvent.class, this::onPublicChat),
             of(ClientTickEvent.class, event -> {
-                synchronized (stateLock) { refill.tick(); chat.tick(); }
+                synchronized (stateLock) { observeArrival(); refill.tick(); chat.tick(); }
             }),
             of(ClientDisconnectEvent.class, event -> cancelPendingRequests()));
     }
@@ -180,7 +195,14 @@ public class AutoLoadModule extends Module {
             var selected = input.get().select(config.entries(sender.getProfileId()));
             if (selected.isEmpty()) return; // unassigned users cannot produce log or chat spam
             String target=MODULE.get(AutoDetectModule.class).choose(sender.getProfileId(),selected.get());
-            if(target==null) return;
+            if(target==null) {
+                long rejected = requests.begin(System.nanoTime(), COOLDOWN_NANOS);
+                if (rejected != 0) {
+                    requests.release(rejected);
+                    reportFailure(sender.getProfileId(),name,selected.get());
+                }
+                return;
+            }
             PearlEntry pearl=new PearlEntry(selected.get().alias(),target);
             var proxy = Proxy.getInstance();
             if (!proxy.isConnected() || proxy.isInQueue()) return;
@@ -193,18 +215,25 @@ public class AutoLoadModule extends Module {
                     || !World.getBlock(automatic.x(), automatic.y(), automatic.z()).name().endsWith("_trapdoor")
                     || World.getBlock(automatic.x(), automatic.y(), automatic.z()).name().endsWith("iron_trapdoor")
                     || CONFIG.client.extra.pearlLoader.pearls.stream().noneMatch(p -> p.id().equals(pearl.target())
-                        && p.x() == automatic.x() && p.y() == automatic.y() && p.z() == automatic.z())) return;
+                        && p.x() == automatic.x() && p.y() == automatic.y() && p.z() == automatic.z())) {
+                    long rejected = requests.begin(System.nanoTime(), COOLDOWN_NANOS);
+                    if (rejected != 0) { requests.release(rejected); reportFailure(sender.getProfileId(),name,pearl); }
+                    return;
+                }
             }
             long token = requests.begin(System.nanoTime(), COOLDOWN_NANOS);
             if (token == 0) return; // one physical loader operation/announcement at a time
             activePlayer = sender.getProfileId(); activeBase = pearl.alias();
             Object session = proxy.getClient();
             config.rememberName(sender.getProfileId(), name);
+            var chamber = CONFIG.client.extra.pearlLoader.pearls.stream().filter(p -> p.id().equals(target)).findFirst().orElse(null);
+            arrival = new ArrivalWatch(chamber,ArrivalWatch.locate(activePlayer));
             try {
                 timeout = scheduler.schedule(() -> {
                     synchronized (stateLock) {
-                        if (!requests.isCurrent(token)) return;
+                        if (!requests.isCurrent(token) || confirmArrival != null || arrival == null) return;
                         if (live(token, session, publicChat)) {
+                            reportFailure(sender.getProfileId(), name, pearl);
                             discordAndIngameNotification(Embed.builder().title("Pearl completion timed out")
                                 .addField("Player", name).addField("Pearl", pearl.alias()).errorColor());
                         }
@@ -227,13 +256,28 @@ public class AutoLoadModule extends Module {
                 String response = result.isTitlePresent() ? result.title() : "Pearl load was not accepted";
                 if (!accepted) cancelActiveRequest();
                 discordAndIngameNotification(result.isTitlePresent() ? result : Embed.builder().title(response).errorColor());
-                if (!accepted) whisper(sender.getProfileId(), pearl.alias(), name, response);
+                if (!accepted) reportFailure(sender.getProfileId(), name, pearl);
 
             } catch (Exception e) {
                 cancelActiveRequest();
+                reportFailure(sender.getProfileId(), name, pearl);
                 error("Pearl load request failed", e);
             }
         }
+    }
+
+    private void reportFailure(UUID player, String name, PearlEntry pearl) {
+        var detector = MODULE.get(AutoDetectModule.class);
+        var state = detector.chamberState(player, pearl.target());
+        String detail = switch (state) {
+            case PRESENT -> "Your pearl is still in the chamber.";
+            case EMPTY -> "The chamber is empty.";
+            case UNKNOWN -> "I couldn't verify whether your pearl is still there.";
+        };
+        if (state == AutoDetectModule.ChamberState.EMPTY && PLUGIN_CONFIG.autoDetect.chambers(player,pearl.alias()).stream()
+            .anyMatch(id -> !id.equals(pearl.target()) && detector.chamberState(player,id)==AutoDetectModule.ChamberState.PRESENT))
+            detail += " Your backup pearl is still there.";
+        whisper(player,pearl.alias(),name,"Pull failed at " + pearl.alias() + ". " + detail);
     }
 
     private boolean live(long token, Object session, boolean publicChat) {
@@ -250,33 +294,44 @@ public class AutoLoadModule extends Module {
             if (!"Pearl Loaded!".equals(embed.title()) || !live(token, session, publicChat)
                 || !requests.complete(token)) return;
             if (timeout != null) timeout.cancel(false);
-            timeout = null;
-            discordAndIngameNotification(Embed.builder().title("Pearl interaction completed")
-                .addField("Player", name).addField("Pearl", pearl.alias()).successColor());
-            try {
-                refill.afterPull(player,name,pearl,session);
-            } catch (Exception e) {
-                // Optional refill failures must not leave registration blocked behind a completed load.
-                warn("Spare pearl offer failed: {}", e.getMessage());
-            }
-            int delay = Math.clamp(PLUGIN_CONFIG.autoLoad.publicChatDelaySeconds, 0, 300);
-            String template = PLUGIN_CONFIG.autoLoad.publicPullMessage;
-            var messageValid = scopes.token(player, pearl.alias());
-            announcement = scheduler.schedule(() -> {
+            timeout = scheduler.schedule(() -> {
                 synchronized (stateLock) {
-                    try {
-                        if (live(token, session, publicChat)) chat.enqueue(null, PullAnnouncement.format(
-                            publicChat, template, name, pearl.alias(), LocalTime.now().format(TIME_FORMAT)), () -> {}, messageValid, 2);
-                    } catch (Exception e) {
-                        error("Pearl completion announcement failed", e);
-                    } finally {
-                        requests.release(token);
-                        activePlayer = null; activeBase = null;
-                        announcement = null;
+                    if (live(token,session,publicChat)) {
+                        whisper(player,pearl.alias(),name,"I couldn't confirm your arrival at " + pearl.alias() + ".");
+                        cancelActiveRequest();
                     }
                 }
-            }, delay, TimeUnit.SECONDS);
+            },12,TimeUnit.SECONDS);
+            confirmArrival = () -> afterArrival(token,session,player,name,pearl,publicChat);
         }
+    }
+
+    private void afterArrival(long token,Object session,UUID player,String name,PearlEntry pearl,boolean publicChat) {
+        discordAndIngameNotification(Embed.builder().title("Pearl interaction completed")
+            .addField("Player", name).addField("Pearl", pearl.alias()).successColor());
+        try {
+            refill.afterPull(player,name,pearl,session);
+        } catch (Exception e) {
+            // Optional refill failures must not leave registration blocked behind a completed load.
+            warn("Spare pearl offer failed: {}", e.getMessage());
+        }
+        int delay = Math.clamp(PLUGIN_CONFIG.autoLoad.publicChatDelaySeconds, 0, 300);
+        String template = PLUGIN_CONFIG.autoLoad.publicPullMessage;
+        var messageValid = scopes.token(player, pearl.alias());
+        announcement = scheduler.schedule(() -> {
+            synchronized (stateLock) {
+                try {
+                    if (live(token, session, publicChat)) chat.enqueue(null, PullAnnouncement.format(
+                        publicChat, template, name, pearl.alias(), LocalTime.now().format(TIME_FORMAT)), () -> {}, messageValid, 2);
+                } catch (Exception e) {
+                    error("Pearl completion announcement failed", e);
+                } finally {
+                    requests.release(token);
+                    activePlayer = null; activeBase = null;
+                    announcement = null;
+                }
+            }
+        }, delay, TimeUnit.SECONDS);
     }
 
     private void sendPublicMessage(String message) {

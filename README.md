@@ -1,4 +1,12 @@
-# PearlPlus 1.1.19
+# PearlPlus 1.1.20
+
+Run `pp base crew` and `pp on`. Detection follows the plugin switch, including upgrades from an old configuration with autodetection disabled. Players can use public chat or whisper `load crew`.
+
+After reconnect, saved chambers need six seconds of continuous loaded observations. One settled pearl with unknown ownership uses the last recorded owner at that trigger. Conflicting owners block the trigger. Taking over a vacated chamber sends the new owner a private notice.
+
+A rejected or timed-out pull reports the attempted chamber as occupied, empty or unverified. The bot watches the requesting player's position for arrival near that chamber and waits up to twelve seconds after the loader callback before whispering that it could not confirm arrival. Confirmed arrivals trigger the usual public or anonymous announcement. With refill on, the bot aims one spare from a clear side position toward the player while they are still at the chamber. With empty stock it requests a donation once per player. Empty-chamber reminders restart at one and five minutes of observed emptiness after reconnection.
+
+## Earlier releases
 
 **1.1.19**: After the last observed recorded pearl at this base disappears, the bot whispers its owner at one and five minutes of observed emptiness. An occupied main or backup cancels pending reminders. Reminders use the normal random suffix, independently of refill. Disconnects and base resets clear the timers. Both public and whispered `load crew optional extra words` work automatically.
 
@@ -19,14 +27,7 @@ Allow selected players to activate registered ZenithProxy pearl loaders through 
 
 This release targets the current ZenithProxy **1.21.4** API and Java 21 bytecode. Other Minecraft builds are not advertised as supported until tested. Zenith's own runtime requirements still apply.
 
-Download the ready-to-use JAR from [GitHub Releases](https://github.com/Eavox/PearlPlusEavox/releases/latest).
-
-On Linux, run these shell commands **from your ZenithProxy folder**:
-
-```sh
-mkdir -p plugins
-curl -fL --retry 3 -o plugins/PearlPlus-1.1.19.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.19/PearlPlus-1.1.19.jar
-```
+Build the current JAR with `./gradlew build` or use the matching release asset when published. Copy `build/libs/PearlPlus-1.1.20.jar` into the ZenithProxy `plugins/` directory and replace the old PearlPlus JAR while Zenith is stopped. Keep the plugin configuration.
 
 Use Zenith's **Java release channel**. Run `plugins on` in the **Zenith console**, then restart Zenith and run `plugins list` to confirm PearlPlus loaded. Remove older PearlPlus JARs before restarting, but keep the config.
 
@@ -46,7 +47,6 @@ pp allow <playerName> <keyword> [pearlId]
 pp deny <playerName-or-UUID> <keyword>
 pp list [page]
 pp base [name]
-pp autodetect <on/off>
 pp delay <seconds>
 pp message <text>
 ```
@@ -124,7 +124,7 @@ Ownership comes from the server's projectile owner entity ID, matched to a visib
 
 Detection preserves manual permission aliases. It reuses an existing automatic loader at the exact detected spot when no other player owns or has access to it, recovering automatic loaders left behind by older configurations. Manual loaders and conflicting ownership remain protected. The first assigned chamber stays pinned for that player and base, including after loading, rethrowing, and restarting. Later pearls in other chambers are ignored. With no saved assignment, detection considers settled chambers in first-observed order; pearls already present when the bot connects have no known historical throw order. A chamber already registered manually is left alone. Automatic entries are tied to their owner, the configured server address/port and dimension; loading is refused in a different location scope, after removal from the PearlPlus allow list, or when the stored trigger is missing/changed. This does not prove the pearl is still present or that a teleport succeeded.
 
-`pp autodetect off` disables new automatic registrations while keeping existing loaders. `pp off` disables both detection and loading. `pp deny` revokes a keyword; access and the remembered automatic registration are removed. An owner can restore automatic access with `pp allow PlayerName crewbase`. The explicit third target-ID argument remains available for manual assignment. Revoking a base keyword also blocks new chambers from automatically restoring that base permission.
+In releases before 1.1.20, detection had a separate toggle. `pp off` disables both detection and loading. `pp deny` revokes a keyword; access and the remembered automatic registration are removed. An owner can restore automatic access with `pp allow PlayerName crewbase`. The explicit third target-ID argument remains available for manual assignment. Revoking a base keyword also blocks new chambers from automatically restoring that base permission.
 
 To bound work and storage, detection skips scans with more than 256 visible pearls and stores at most 256 automatic chamber registrations. It saves at most one new chamber per second. Automated tests simulate the described layout; the actual chamber still needs an in-game smoke test.
 

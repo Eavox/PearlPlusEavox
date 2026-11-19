@@ -167,7 +167,6 @@ public class PearlPlusConfig {
 
     public final AutoDetectConfig autoDetect = new AutoDetectConfig();
     public static final class AutoDetectConfig {
-        public volatile boolean enabled = true;
         public volatile String baseName = "";
         public Map<String, java.util.Set<UUID>> ignoredPearls = new LinkedHashMap<>();
         public Map<String,List<String>> chamberOrder = new LinkedHashMap<>();

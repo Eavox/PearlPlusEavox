@@ -50,7 +50,7 @@ public class AutoLoadCommand extends Command {
             .description("Allow players to load assigned pearls through whispers or public chat.")
             .usageLines("<on/off>", "allow <playerName> <keyword> [pearlId]",
                 "deny <playerName/UUID> <keyword>", "reset <playerName/UUID> <keyword>", "list [page]",
-                "stock", "refill <on/off/reset>", "status", "base [name]", "autodetect <on/off>", "delay <0-300 seconds>", "message <text>")
+                "stock", "refill <on/off/reset>", "status", "base [name]", "delay <0-300 seconds>", "message <text>")
             .aliases("pp").build();
     }
 
@@ -115,7 +115,7 @@ public class AutoLoadCommand extends Command {
             .then(literal("base").executes(c -> {
                 String base = AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
                 c.getSource().getEmbed().title(base == null ? "Base not set" : "Base: " + base)
-                    .description("Set this bot's base with pp base Crewbase. Players in pp allow then use load crewbase.");
+                    .description("Set this bot's base with pp base Crewbase. Players with a recorded pearl can then use load crewbase.");
                 return OK;
             }).then(argument("name", wordWithChars()).executes(c -> {
                 String base = AutoPearlNaming.baseAlias(getString(c, "name"));
@@ -127,14 +127,8 @@ public class AutoLoadCommand extends Command {
                 MODULE.get(AutoLoadModule.class).cancelPendingRequests();
                 MODULE.get(AutoDetectModule.class).setBase(base);
                 c.getSource().getEmbed().title("Pearl+ base set to " + base)
-                    .description("Players in pp allow can throw a pearl nearby. Once detected, use load " + base
+                    .description("Any player can throw a pearl nearby. Once detected, use load " + base
                         + " in public chat or whispers.");
-                return OK;
-            })))
-            .then(literal("autodetect").then(argument("toggle", toggle()).executes(c -> {
-                PLUGIN_CONFIG.autoDetect.enabled = getToggle(c, "toggle");
-                MODULE.get(AutoDetectModule.class).syncEnabledFromConfig();
-                c.getSource().getEmbed().title("Pearl+ auto-detection " + toggleStrCaps(PLUGIN_CONFIG.autoDetect.enabled));
                 return OK;
             })))
             .then(literal("delay").then(argument("seconds", integer(0, 300)).executes(c -> {

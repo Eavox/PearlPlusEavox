@@ -19,6 +19,28 @@ class AutoPearlDetectorTest {
     };
     private long seconds(long value) { return TimeUnit.SECONDS.toNanos(value); }
 
+    @Test void reconnectRestoresOneUnknownPearlOnlyAtItsSavedTrigger() {
+        var detector = new AutoPearlDetector();
+        var memory = Map.of(new Position(2,11,3),owners.get(7));
+        detector.scan(List.of(pearl),Map.of(),id->true,chamber,0,(o,id)->true,false,memory);
+        var found=detector.scan(List.of(pearl),Map.of(),id->true,chamber,seconds(6),(o,id)->true,false,memory);
+        assertEquals(owner,found.getFirst().owner().uuid());
+        assertTrue(detector.ownedBy(pearlId,owner));
+        assertTrue(detector.scan(List.of(pearl),Map.of(),id->true,chamber,seconds(7),(o,id)->true,false,Map.of()).isEmpty());
+    }
+
+    @Test void sharedTriggerBlocksMemoryAndObservedThrowOverridesItOnceAlone() {
+        var detector = new AutoPearlDetector();
+        var memory = Map.of(new Position(2,11,3),owners.get(7));
+        var cloudy = new Owner(UUID.randomUUID(),"Cloudy");
+        var fresh = new Pearl(UUID.randomUUID(),12,2.5,10.3,3.5);
+        detector.captureOwner(fresh.uuid(),cloudy);
+        for (int t : new int[]{0,6}) assertTrue(detector.scan(List.of(pearl,fresh),Map.of(),id->true,
+            chamber,seconds(t),(o,id)->true,false,memory).isEmpty());
+        var result=detector.scan(List.of(fresh),Map.of(),id->true,chamber,seconds(7),(o,id)->true,false,memory);
+        assertEquals(cloudy,result.getFirst().owner());
+    }
+
     @Test void choosesLowerOfTwoTrapdoors() {
         assertEquals(new Position(2, 11, 3), findTrigger(pearl, chamber).orElseThrow());
     }
