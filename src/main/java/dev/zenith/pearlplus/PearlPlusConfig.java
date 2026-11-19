@@ -40,6 +40,36 @@ public class PearlPlusConfig {
         }
     }
 
+    /** Move a registered trigger and its automatic command binding as one operation. */
+    public boolean handoff(String target, AutoPearl previous, UUID next, String name) {
+        synchronized (autoLoad) {
+            synchronized (autoDetect) {
+                if (!previous.equals(autoDetect.get(target)) || previous.owner().equals(next)) return false;
+                String base=previous.alias();
+                var nextMain=autoLoad.entries(next).stream().flatMap(v->PearlEntry.parse(v).stream())
+                    .filter(e->e.alias().equalsIgnoreCase(base)).findFirst();
+                if(nextMain.isPresent() && autoDetect.get(nextMain.get().target())==null) return false;
+                // Preserve deliberate manual grants, including a second alias for this loader.
+                for(var row:autoLoad.snapshot().entrySet()) for(String raw:row.getValue()) {
+                    var e=PearlEntry.parse(raw);
+                    if(e.isPresent() && e.get().target().equals(target) && !(row.getKey().equals(previous.owner()) && e.get().alias().equalsIgnoreCase(base))) return false;
+                }
+                var remaining=new ArrayList<>(autoDetect.chambers(previous.owner(),base));
+                remaining.removeIf(id->{ var rec=autoDetect.get(id); return id.equals(target) || rec==null || !rec.owner().equals(previous.owner()) || !rec.scope().equals(previous.scope()) || !rec.alias().equalsIgnoreCase(base); });
+                String oldName=autoLoad.displayName(previous.owner());
+                boolean wasMain=autoLoad.entries(previous.owner()).stream().flatMap(v->PearlEntry.parse(v).stream()).anyMatch(e->e.alias().equalsIgnoreCase(base)&&e.target().equals(target));
+                if(wasMain) {
+                    autoLoad.removeAssignment(previous.owner(),base);
+                    if(!remaining.isEmpty()) autoLoad.allow(previous.owner(),oldName,new PearlEntry(base,remaining.getFirst()));
+                }
+                autoDetect.chamberOrder.put(previous.owner()+"/"+base.toLowerCase(java.util.Locale.ROOT),remaining);
+                if(nextMain.isEmpty()) autoLoad.allow(next,name,new PearlEntry(base,target));
+                autoDetect.remember(target,new AutoPearl(next,base,previous.scope(),previous.x(),previous.y(),previous.z()));
+                autoDetect.recordChamber(next,base,nextMain.map(PearlEntry::target).orElse(target),target);
+                return true;
+            }
+        }
+    }
     public final AutoLoadConfig autoLoad = new AutoLoadConfig();
     public static class AutoLoadConfig {
         public volatile boolean enabled = true;

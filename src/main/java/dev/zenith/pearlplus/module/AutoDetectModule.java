@@ -151,13 +151,16 @@ public class AutoDetectModule extends Module {
         var index = index(saved, permissions);
         var candidates = detector.scan(pearls, owners, id -> true,
             (x,y,z) -> World.isChunkLoadedBlockPos(x,z) ? World.getBlock(x,y,z).name() : null,
-            System.nanoTime(), (owner,id) -> !PLUGIN_CONFIG.autoDetect.ignored(owner,base,id));
+            System.nanoTime(), (owner,id) -> !PLUGIN_CONFIG.autoDetect.ignored(owner,base,id),true);
         var live = new HashMap<String,Set<UUID>>();
         boolean changed = false;
         for (var c : candidates) {
             var owner=c.owner(); var pos=c.trigger();
             var resolved=index.resolve(AutoPearlNaming.target(scope,owner.uuid(),pos),owner.uuid(),scope,pos);
-            if(resolved.error()!=null) continue;
+            if(resolved.error()!=null) {
+                if(!changed) changed=MODULE.get(AutoLoadModule.class).registerWhenIdle(() -> claimOccupiedPosition(c,base,pearls));
+                continue;
+            }
             String target=resolved.target();
             var ids=new LinkedHashSet<UUID>();
             for(var entity:pearls) if((int)Math.floor(entity.x())==pos.x() && (int)Math.floor(entity.z())==pos.z()
@@ -208,6 +211,23 @@ public class AutoDetectModule extends Module {
         livePearls=Map.of(); saveConfigAsync(); return players.size();
     }
 
+    private boolean claimOccupiedPosition(AutoPearlDetector.Candidate candidate,String base,List<AutoPearlDetector.Pearl> pearls) {
+        var pos=candidate.trigger();
+        var loaders=CONFIG.client.extra.pearlLoader.pearls.stream().filter(l->l.x()==pos.x() && l.y()==pos.y() && l.z()==pos.z()).toList();
+        if(loaders.size()!=1) return false;
+        String target=loaders.getFirst().id();
+        var previous=PLUGIN_CONFIG.autoDetect.get(target);
+        if(!target.startsWith("auto-") || previous==null || !scope.equals(previous.scope()) || !base.equalsIgnoreCase(previous.alias())
+            || previous.x()!=pos.x() || previous.y()!=pos.y() || previous.z()!=pos.z()) return false;
+        if(!PLUGIN_CONFIG.handoff(target,previous,candidate.owner().uuid(),candidate.owner().name())) return false;
+        // Older projectiles still in this trigger cannot reclaim it when the newer one disappears.
+        synchronized(PLUGIN_CONFIG.autoDetect) {
+            for(var pearl:pearls) if(detector.ownedBy(pearl.uuid(),previous.owner()) && (int)Math.floor(pearl.x())==pos.x() &&
+                (int)Math.floor(pearl.z())==pos.z() && (int)Math.floor(pearl.y())<=pos.y() && (int)Math.floor(pearl.y())>=pos.y()-2)
+                PLUGIN_CONFIG.autoDetect.ignoredPearls.computeIfAbsent(previous.owner()+"/"+base,k->new HashSet<>()).add(pearl.uuid());
+        }
+        return true;
+    }
     private LoaderBinding.Index index(Map<String, AutoPearl> saved, Map<UUID,List<String>> permissions) {
         return new LoaderBinding.Index(CONFIG.client.extra.pearlLoader.pearls.stream().map(p -> new LoaderBinding.Loader(p.id(),
             new AutoPearlDetector.Position(p.x(), p.y(), p.z()))).toList(), saved, permissions);

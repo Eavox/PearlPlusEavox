@@ -22,6 +22,7 @@ public final class AutoPearlDetector {
         Owner owner;
         final long order;
         Position trigger;
+        boolean witnessedSpawn;
         long since;
         double x, y, z;
         Observation(Owner owner, long order) { this.owner = owner; this.order = order; }
@@ -32,6 +33,7 @@ public final class AutoPearlDetector {
         if (pearl == null || owner == null || owner.uuid() == null) return;
         if (!observations.containsKey(pearl) && observations.size() >= MAX_TRACKED) return;
         var observation = observations.computeIfAbsent(pearl, id -> new Observation(owner, sequence++));
+        observation.witnessedSpawn=true;
         if (observation.owner == null) observation.owner = owner;
     }
     public boolean ownedBy(UUID pearl, UUID player) { var observation=observations.get(pearl); return observation!=null && observation.owner!=null && player.equals(observation.owner.uuid()); }
@@ -46,6 +48,10 @@ public final class AutoPearlDetector {
 
     public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners,
                                 Predicate<UUID> whitelisted, Blocks blocks, long now, java.util.function.BiPredicate<UUID,UUID> selectable) {
+        return scan(pearls,owners,whitelisted,blocks,now,selectable,false);
+    }
+    public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners, Predicate<UUID> whitelisted,
+            Blocks blocks,long now,java.util.function.BiPredicate<UUID,UUID> selectable,boolean allowLatestClaim) {
         if (pearls.size() > MAX_TRACKED) {
             clear();
             return List.of();
@@ -88,7 +94,16 @@ public final class AutoPearlDetector {
                 if (owner == null || owner.uuid() == null) unknownOwner = true;
                 else distinctOwners.add(owner.uuid());
             }
-            if (unknownOwner || distinctOwners.size() != 1) continue;
+            if (unknownOwner) continue;
+            if (distinctOwners.size()!=1) {
+                if (allowLatestClaim) {
+                    var latest=entry.getValue().stream().max(Comparator.comparingLong(p->observations.get(p.uuid()).order)).orElseThrow();
+                    var obs=observations.get(latest.uuid());
+                    if(obs.witnessedSpawn && now-obs.since>=SETTLE_TIME && selectable.test(obs.owner.uuid(),latest.uuid()) && whitelisted.test(obs.owner.uuid()))
+                        ready.add(new Candidate(latest.uuid(),obs.owner,entry.getKey()));
+                }
+                continue;
+            }
             for (Pearl pearl : entry.getValue().stream()
                 .sorted(Comparator.comparingLong(p -> observations.get(p.uuid()).order)).toList()) {
                 Observation observation = observations.get(pearl.uuid());
