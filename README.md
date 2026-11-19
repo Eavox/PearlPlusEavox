@@ -1,6 +1,6 @@
 # 🫧 PearlPlus
 
-Left a pearl at base? Type `load crew` in Minecraft and your ZenithProxy bot pulls you home. The bot remembers whose pearl is in each chamber, even after a reconnect.
+Left a pearl at base? Type `load <base-name>` in Minecraft and your ZenithProxy bot pulls your pearl to bring you back to that base. The bot remembers whose pearl is in each chamber, even after a reconnect.
 
 **Minecraft 1.21.4 · ZenithProxy Java channel**
 
@@ -10,10 +10,10 @@ Left a pearl at base? Type `load crew` in Minecraft and your ZenithProxy bot pul
 
 1. Download the **PearlPlus JAR** from the release assets. In the Zenith console, run `plugins on`, then stop the proxy.
 2. Put the JAR in your ZenithProxy `plugins/` folder and start the proxy. If you're updating, replace the old PearlPlus JAR and keep your config so your saved chambers carry over.
-3. Bring the bot near your pearl chambers. In the **Zenith console**, run these two commands. Replace `crew` with your base name.
+3. Bring the bot near your pearl chambers. In the **Zenith console**, run these two commands. Choose a one-word name for your base. Wherever a command shows `<base-name>`, type that name without the angle brackets.
 
    ```text
-   pp base crew
+   pp base <base-name>
    pp on
    ```
 
@@ -23,8 +23,10 @@ Throw an ender pearl into your chamber's water or bubble column beneath a wooden
 
 | In Minecraft | What happens |
 | --- | --- |
-| Type `load crew` in public chat | The bot pulls your pearl and announces your name when it sees you arrive. |
-| Whisper `/w BotName load crew` | Same pull. The public announcement keeps your name private. Use the bot's Minecraft name. |
+| Type `load <base-name>` in public chat | The bot pulls your pearl and announces your name when it sees you arrive. |
+| Whisper `/w <bot-name> load <base-name>` | Same pull. The public announcement keeps your name private. Replace `<bot-name>` with the bot's Minecraft username. |
+
+**Example:** If the admin runs `pp base outpost` in the Zenith console, players type `load outpost` in public chat. If the bot is named `PearlBot`, they can also whisper `/w PearlBot load outpost`.
 
 Your first chamber is your main. If you set a second pearl, it becomes a backup for when the main is empty.
 
