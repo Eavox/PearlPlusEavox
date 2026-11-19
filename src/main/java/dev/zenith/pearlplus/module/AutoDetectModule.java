@@ -83,6 +83,7 @@ public class AutoDetectModule extends Module {
     @Override public void onDisable() { reset(); }
 
     private synchronized void reset() {
+        livePearls=Map.of(); scanScope=null;
         detector.clear();
         observedEntities.clear();
         ticks = 0;
@@ -138,6 +139,7 @@ public class AutoDetectModule extends Module {
                     entity.getX(), entity.getY(), entity.getZ()));
                 if (pearls.size() > AutoPearlDetector.MAX_TRACKED) {
                     detector.clear();
+                    livePearls=Map.of(); scanTime=0;
                     scanStatus = "Detection paused: more than 256 visible pearls";
                     return;
                 }
@@ -145,67 +147,65 @@ public class AutoDetectModule extends Module {
         }
         String base = AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
         var permissions = PLUGIN_CONFIG.autoLoad.snapshot();
-        var grants = PLUGIN_CONFIG.autoLoad.accessSnapshot();
         var saved = PLUGIN_CONFIG.autoDetect.snapshot();
         var index = index(saved, permissions);
-        var ignored = new HashMap<String, Set<UUID>>();
-        synchronized (PLUGIN_CONFIG.autoDetect) {
-            if (PLUGIN_CONFIG.autoDetect.ignoredPearls != null) PLUGIN_CONFIG.autoDetect.ignoredPearls.forEach((key,ids) -> {
-                if (key.endsWith("/" + base)) ignored.put(key, Set.copyOf(ids));
-            });
+        var candidates = detector.scan(pearls, owners, id -> true,
+            (x,y,z) -> World.isChunkLoadedBlockPos(x,z) ? World.getBlock(x,y,z).name() : null,
+            System.nanoTime(), (owner,id) -> !PLUGIN_CONFIG.autoDetect.ignored(owner,base,id));
+        var live = new HashMap<String,Set<UUID>>();
+        boolean changed = false;
+        for (var c : candidates) {
+            var owner=c.owner(); var pos=c.trigger();
+            var resolved=index.resolve(AutoPearlNaming.target(scope,owner.uuid(),pos),owner.uuid(),scope,pos);
+            if(resolved.error()!=null) continue;
+            String target=resolved.target();
+            var ids=new LinkedHashSet<UUID>();
+            for(var entity:pearls) if((int)Math.floor(entity.x())==pos.x() && (int)Math.floor(entity.z())==pos.z()
+                && (int)Math.floor(entity.y())<=pos.y() && (int)Math.floor(entity.y())>=pos.y()-2
+                && detector.ownedBy(entity.uuid(),owner.uuid()) && !PLUGIN_CONFIG.autoDetect.ignored(owner.uuid(),base,entity.uuid())) ids.add(entity.uuid());
+            live.put(target,Set.copyOf(ids));
+            if(PLUGIN_CONFIG.autoDetect.chambers(owner.uuid(),base).contains(target)) continue;
+            if(!changed && MODULE.get(AutoLoadModule.class).registerWhenIdle(() -> register(c))) changed=true;
         }
-        var allowed = new HashSet<UUID>();
-        grants.forEach((id,bases) -> { if(bases.stream().anyMatch(b -> b.equalsIgnoreCase(base))) allowed.add(id); });
-        permissions.forEach((id,entries) -> { if(entries.stream().flatMap(raw -> PearlEntry.parse(raw).stream())
-            .anyMatch(entry -> entry.alias().equalsIgnoreCase(base))) allowed.add(id); });
-        var candidates = detector.scan(pearls, owners, allowed::contains,
-            (x, y, z) -> World.isChunkLoadedBlockPos(x, z) ? World.getBlock(x, y, z).name() : null,
-            System.nanoTime(), (owner, pearl) -> !ignored.getOrDefault(owner + "/" + base, Set.of()).contains(pearl));
-        var eligible = candidates.stream().filter(c -> eligible(c, base, permissions, grants, saved, index)).toList();
-        long permitted = owners.values().stream().filter(o -> allowed.contains(o.uuid())).count();
-        scanStatus = "Visible pearls: " + pearls.size() + "; visible players with base access: " + permitted
-            + "; settled candidates: " + candidates.size() + "; eligible assignments: " + eligible.size()
-            + "; unknown owners: " + detector.unknownOwners();
-        var outcomes = new ArrayList<String>();
-        var attempted = new HashSet<UUID>();
-        for (var candidate : eligible) {
-            if (!attempted.add(candidate.owner().uuid())) continue;
-            String player = candidate.owner().name();
-            String[] reason = {"waiting for the load module (busy or not started)"};
-            try {
-                if (MODULE.get(AutoLoadModule.class).registerWhenIdle(() -> {
-                    reason[0] = registrationBlock(candidate);
-                    return reason[0] == null && register(candidate);
-                })) {
-                    outcomes.add(player + ": registered successfully");
-                    registrationStatus = String.join("\n", outcomes);
-                    saveConfigAsync();
-                    return; // at most one new chamber/save/whisper per second
-                }
-                outcomes.add(player + ": " + (reason[0] == null ? "assignment changed during registration; retrying" : reason[0]));
-            } catch (Exception e) {
-                String failure = player + ": " + e.getClass().getSimpleName() + ": " + e.getMessage();
-                outcomes.add(failure);
-                if (!failure.equals(lastRegistrationError)) {
-                    error("Automatic pearl registration failed", e);
-                    lastRegistrationError = failure;
-                }
-            }
-        }
-        registrationStatus = outcomes.isEmpty() ? "No pending eligible assignments" : String.join("\n", outcomes);
+        livePearls=Map.copyOf(live); scanScope=scope; scanTime=System.nanoTime();
+        scanStatus="Visible pearls: "+pearls.size()+"; settled chambers: "+candidates.size()+"; unknown owners: "+detector.unknownOwners();
+        if(changed) saveConfigAsync();
     }
-
-    private String registrationBlock(AutoPearlDetector.Candidate candidate) {
-        var owner = candidate.owner();
-        var pos = candidate.trigger();
-        if (!enabledSetting()) return "automatic detection is disabled";
-        if (!PLUGIN_CONFIG.autoLoad.canAutoRegister(owner.uuid(), AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName)))
-            return "base permission was removed";
-        var resolved = binding(candidate);
-        if (resolved.error() != null) return resolved.error();
-        if (PLUGIN_CONFIG.autoDetect.get(resolved.target()) == null && PLUGIN_CONFIG.autoDetect.size() >= AutoPearlDetector.MAX_TRACKED)
-            return "saved chamber limit reached (256)";
+    public int visibleCount(String target) { return livePearls.getOrDefault(target,Set.of()).size(); }
+    private volatile Map<String,Set<UUID>> livePearls=Map.of();
+    private volatile long scanTime;
+    private volatile String scanScope;
+    public String choose(UUID owner, PearlEntry main) {
+        var config=PLUGIN_CONFIG.autoDetect;
+        var preferred=config.get(main.target());
+        if(preferred==null) return main.target(); // existing manual loader
+        if(!currentScope().equals(scanScope) || System.nanoTime()-scanTime>2_000_000_000L || !World.isChunkLoadedBlockPos(preferred.x(),preferred.z())) return null;
+        var live=livePearls;
+        for(String target:config.chambers(owner,main.alias())) {
+            var chamber=config.get(target);
+            if(chamber==null || !owner.equals(chamber.owner()) || !currentScope().equals(chamber.scope())) continue;
+            // Recheck cache at request time. A missing or ambiguous owner is never guessed.
+            var ids=live.getOrDefault(target,Set.of()); boolean present=false, ambiguous=false;
+            for(var entity:CACHE.getEntityCache().getEntities().values()) {
+                if(entity.getEntityType()!=EntityType.ENDER_PEARL || entity.isRemoved() || (int)Math.floor(entity.getX())!=chamber.x() || (int)Math.floor(entity.getZ())!=chamber.z()) continue;
+                int y=(int)Math.floor(entity.getY()); if(y>chamber.y() || y<chamber.y()-2) continue;
+                if(ids.contains(entity.getUuid())) present=true; else ambiguous=true;
+            }
+            if(present && !ambiguous) return target;
+            if(ambiguous && target.equals(main.target())) return null;
+        }
         return null;
+    }
+    public synchronized int resetAll(String base) {
+        var config=PLUGIN_CONFIG; var players=new HashSet<UUID>();
+        config.autoDetect.snapshot().values().stream().filter(c->c.alias().equalsIgnoreCase(base)).forEach(c->players.add(c.owner()));
+        config.autoLoad.accessSnapshot().forEach((id,list)->{if(list.stream().anyMatch(base::equalsIgnoreCase)) players.add(id);});
+        config.autoLoad.snapshot().forEach((id,list)->{if(list.stream().flatMap(v->PearlEntry.parse(v).stream()).anyMatch(e->e.alias().equalsIgnoreCase(base))) players.add(id);});
+        var visible=new HashSet<UUID>();
+        for(var e:CACHE.getEntityCache().getEntities().values()) if(e.getEntityType()==EntityType.ENDER_PEARL) visible.add(e.getUuid());
+        synchronized(config.autoDetect) { config.autoDetect.resetPearls.put(base,visible); }
+        for(var id:players) { MODULE.get(AutoLoadModule.class).cancelPlayer(id,base); config.clearChamber(id,base,false,Set.of()); }
+        livePearls=Map.of(); saveConfigAsync(); return players.size();
     }
 
     private LoaderBinding.Index index(Map<String, AutoPearl> saved, Map<UUID,List<String>> permissions) {
@@ -216,46 +216,32 @@ public class AutoDetectModule extends Module {
         return index(PLUGIN_CONFIG.autoDetect.snapshot(), PLUGIN_CONFIG.autoLoad.snapshot())
             .resolve(AutoPearlNaming.target(scope,c.owner().uuid(),c.trigger()),c.owner().uuid(),scope,c.trigger());
     }
-    private boolean eligible(AutoPearlDetector.Candidate c, String base, Map<UUID,List<String>> permissions,
-                             Map<UUID,List<String>> grants, Map<String,AutoPearl> saved, LoaderBinding.Index index) {
-        var entries = permissions.getOrDefault(c.owner().uuid(),List.of());
-        // Assigned players retain ownership observations, but need no loader lookup/allocation.
-        if(entries.stream().flatMap(raw->PearlEntry.parse(raw).stream()).anyMatch(p->p.alias().equalsIgnoreCase(base))) return false;
-        boolean explicit = grants.getOrDefault(c.owner().uuid(),List.of()).stream().anyMatch(b->b.equalsIgnoreCase(base));
-        if(!explicit) return false;
-        var resolved=index.resolve(AutoPearlNaming.target(scope,c.owner().uuid(),c.trigger()),c.owner().uuid(),scope,c.trigger());
-        String target=resolved.error()==null?resolved.target():AutoPearlNaming.target(scope,c.owner().uuid(),c.trigger());
-        return BasePearlPolicy.canAssign(c.owner().uuid(),scope,base,target,entries,saved,true);
-    }
-    private boolean eligible(AutoPearlDetector.Candidate c) {
-        String base=AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
-        if(base==null || PLUGIN_CONFIG.autoDetect.ignored(c.owner().uuid(),base,c.pearlUuid())) return false;
-        var permissions=PLUGIN_CONFIG.autoLoad.snapshot(); var saved=PLUGIN_CONFIG.autoDetect.snapshot();
-        return eligible(c,base,permissions,PLUGIN_CONFIG.autoLoad.accessSnapshot(),saved,index(saved,permissions));
-    }
-
     private boolean register(AutoPearlDetector.Candidate candidate) {
         var config = PLUGIN_CONFIG;
         var owner = candidate.owner();
         var pos = candidate.trigger();
-        if (registrationBlock(candidate) != null) return false;
+
         synchronized (config.autoLoad) {
             String alias = AutoPearlNaming.baseAlias(config.autoDetect.baseName);
-            if (alias == null || !eligible(candidate)) return false;
+            if (alias == null || config.autoDetect.ignored(owner.uuid(),alias,candidate.pearlUuid())) return false;
             var resolved = binding(candidate);
             if (resolved.error() != null) return false;
             String target = resolved.target();
             var existing = config.autoDetect.get(target);
-            if (resolved.create()) CONFIG.client.extra.pearlLoader.pearls.add(new Pearl(target, pos.x(), pos.y(), pos.z()));
-            if (existing != null) config.autoLoad.removeAssignment(owner.uuid(), existing.alias());
-            config.autoLoad.allow(owner.uuid(), owner.name(), new PearlEntry(alias, target));
-            config.autoDetect.remember(target, new AutoPearl(owner.uuid(), alias, scope, pos.x(), pos.y(), pos.z()));
-            info("Automatically registered {} for {}", alias, owner.name());
-            try {
-                MODULE.get(AutoLoadModule.class).whisper(owner.uuid(), alias, owner.name(),
-                    "Pearl saved as " + alias + ". Say load " + alias + " in chat or whisper it to me.");
-            } catch (Exception e) {
-                warn("Pearl registered, but setup whisper could not be sent: {}", e.getMessage());
+            if(existing==null && config.autoDetect.size()>=AutoPearlDetector.MAX_TRACKED) return false;
+            var main=config.autoLoad.entries(owner.uuid()).stream().flatMap(v->PearlEntry.parse(v).stream()).filter(e->e.alias().equalsIgnoreCase(alias)).findFirst();
+            if(main.isPresent() && config.autoDetect.get(main.get().target())==null) return false;
+            if(existing!=null && !alias.equalsIgnoreCase(existing.alias())) return false;
+            if(resolved.create()) CONFIG.client.extra.pearlLoader.pearls.add(new Pearl(target,pos.x(),pos.y(),pos.z()));
+            if(main.isEmpty()) config.autoLoad.allow(owner.uuid(),owner.name(),new PearlEntry(alias,target));
+            config.autoDetect.remember(target,new AutoPearl(owner.uuid(),alias,scope,pos.x(),pos.y(),pos.z()));
+            config.autoDetect.recordChamber(owner.uuid(),alias,main.map(PearlEntry::target).orElse(target),target);
+            if(main.isPresent() && !main.get().target().equals(target)) {
+                var original=config.autoDetect.get(main.get().target());
+                if(original!=null && World.isChunkLoadedBlockPos(original.x(),original.z()) && CACHE.getEntityCache().getEntities().values().stream().noneMatch(e ->
+                    e.getEntityType()==EntityType.ENDER_PEARL && !e.isRemoved() && (int)Math.floor(e.getX())==original.x() && (int)Math.floor(e.getZ())==original.z() &&
+                    (int)Math.floor(e.getY())<=original.y() && (int)Math.floor(e.getY())>=original.y()-2))
+                    MODULE.get(AutoLoadModule.class).whisper(owner.uuid(),alias,owner.name(),"Pearl saved in a new chamber at " + alias + ". Your original spot stays main.");
             }
         }
         return true;

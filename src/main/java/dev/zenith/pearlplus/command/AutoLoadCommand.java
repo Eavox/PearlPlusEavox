@@ -86,14 +86,29 @@ public class AutoLoadCommand extends Command {
                     .description(MODULE.get(AutoDetectModule.class).status() + "\n" + MODULE.get(AutoLoadModule.class).chatStatus());
                 return OK;
             }))
-            .then(literal("allow").then(argument("playerName", wordWithChars())
+            .then(literal("allow").then(argument("playerName", wordWithChars()).suggests((context,builder) -> {
+                    com.zenith.Globals.CACHE.getTabListCache().getEntries().stream().map(e->e.getName()).filter(java.util.Objects::nonNull)
+                        .filter(n->n.regionMatches(true,0,builder.getRemaining(),0,builder.getRemaining().length())).sorted(String.CASE_INSENSITIVE_ORDER).forEach(builder::suggest);
+                    return builder.buildFuture(); })
                 .then(argument("pearlName", wordWithChars())
                     .executes(c -> { return allowPlayer(c, getString(c, "pearlName"), null); })
                     .then(argument("pearlId", wordWithChars())
                         .executes(c -> { return allowPlayer(c, getString(c, "pearlName"), getString(c, "pearlId")); })))))
-            .then(literal("deny").then(argument("playerName", wordWithChars())
+            .then(literal("deny").then(argument("playerName", wordWithChars()).suggests((context,builder) -> {
+                    com.zenith.Globals.CACHE.getTabListCache().getEntries().stream().map(e->e.getName()).filter(java.util.Objects::nonNull)
+                        .filter(n->n.regionMatches(true,0,builder.getRemaining(),0,builder.getRemaining().length())).sorted(String.CASE_INSENSITIVE_ORDER).forEach(builder::suggest);
+                    return builder.buildFuture(); })
                 .then(argument("pearlName", wordWithChars()).executes(c -> { return clearChamber(c, false); }))))
-            .then(literal("reset").then(argument("playerName", wordWithChars())
+            .then(literal("reset").then(literal("all").executes(c -> {
+                String base=AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
+                if(base==null) { c.getSource().getEmbed().title("Set the current base first"); return ERROR; }
+                int count=MODULE.get(AutoDetectModule.class).resetAll(base);
+                c.getSource().getEmbed().title("Cleared chamber locations for " + count + " players at " + base);
+                return OK;
+            })).then(argument("playerName", wordWithChars()).suggests((context,builder) -> {
+                    com.zenith.Globals.CACHE.getTabListCache().getEntries().stream().map(e->e.getName()).filter(java.util.Objects::nonNull)
+                        .filter(n->n.regionMatches(true,0,builder.getRemaining(),0,builder.getRemaining().length())).sorted(String.CASE_INSENSITIVE_ORDER).forEach(builder::suggest);
+                    return builder.buildFuture(); })
                 .then(argument("pearlName", wordWithChars()).executes(c -> { return clearChamber(c, true); }))))
             .then(literal("list").executes(c -> { return list(c.getSource(), 1); })
                 .then(argument("page", integer(1)).executes(c -> { return list(c.getSource(), getInteger(c, "page")); })))
@@ -201,29 +216,22 @@ public class AutoLoadCommand extends Command {
     }
 
     private int list(CommandContext ctx, int page) {
-        var snapshot = PLUGIN_CONFIG.autoLoad.snapshot();
-        var access = PLUGIN_CONFIG.autoLoad.accessSnapshot();
-        access.keySet().forEach(id -> snapshot.putIfAbsent(id, java.util.List.of()));
-        var entries = snapshot.entrySet().stream().toList();
-        int pages = Math.max(1, (entries.size() + 4) / 5);
-        if (page > pages) {
-            ctx.getEmbed().title("Page must be between 1 and " + pages);
-            return ERROR;
-        }
-        var embed = ctx.getEmbed().title("Allowed Entries (" + entries.size() + ") - Page " + page + "/" + pages);
-        if (entries.isEmpty()) embed.description("None");
-        for (var entry : entries.subList((page - 1) * 5, Math.min(page * 5, entries.size()))) {
-            String pearls = entry.getValue().stream().flatMap(v -> PearlEntry.parse(v).stream())
-                .map(PearlEntry::serialize).collect(Collectors.joining(", "));
-            String pending = access.getOrDefault(entry.getKey(), java.util.List.of()).stream()
-                .filter(base -> entry.getValue().stream().flatMap(v -> PearlEntry.parse(v).stream())
-                    .noneMatch(p -> p.alias().equalsIgnoreCase(base)))
-                .map(base -> base + " (waiting for pearl)").collect(Collectors.joining(", "));
-            if (!pending.isEmpty()) pearls = pearls.isEmpty() ? pending : pearls + ", " + pending;
-            String value = entry.getKey() + "\n" + (pearls.isEmpty() ? "No valid entries" : pearls);
-            if (value.length() > 1000) value = value.substring(0, 997) + "...";
-            embed.addField(PLUGIN_CONFIG.autoLoad.displayName(entry.getKey()), value);
-        }
+        var rows=new java.util.ArrayList<String>();
+        var cfg=PLUGIN_CONFIG;
+        var bindings=cfg.autoLoad.snapshot();
+        bindings.entrySet().stream().sorted(java.util.Comparator.comparing(e->cfg.autoLoad.displayName(e.getKey()),String.CASE_INSENSITIVE_ORDER)).forEach(e->{
+            for(var raw:e.getValue()) PearlEntry.parse(raw).ifPresent(main->{
+                var ids=new java.util.LinkedHashSet<String>(); ids.add(main.target()); ids.addAll(cfg.autoDetect.chambers(e.getKey(),main.alias()));
+                for(String id:ids) {
+                    var spot=cfg.autoDetect.get(id); int count=MODULE.get(AutoDetectModule.class).visibleCount(id);
+                    rows.add(cfg.autoLoad.displayName(e.getKey())+" / "+main.alias()+" / "+(id.equals(main.target())?"main":"backup")+" / "+
+                        (spot==null?id:spot.x()+" "+spot.y()+" "+spot.z()+" / visible pearls: "+count));
+                }
+            });
+        });
+        int pages=Math.max(1,(rows.size()+9)/10);
+        if(page>pages) { ctx.getEmbed().title("Page must be between 1 and "+pages); return ERROR; }
+        ctx.getEmbed().title("Recorded chambers - page "+page+"/"+pages).description(rows.isEmpty()?"None":String.join("\n",rows.subList((page-1)*10,Math.min(page*10,rows.size()))));
         return OK;
     }
 }

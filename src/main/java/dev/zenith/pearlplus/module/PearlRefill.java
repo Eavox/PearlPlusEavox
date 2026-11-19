@@ -47,32 +47,25 @@ final class PearlRefill {
         deliveries.clear();
     }
 
-    void offer(UUID player, String name, String alias, Object session) {
-        if (!live(session)) return;
-        if (stock() == 0) { ask(player, alias, name, false); return; }
-        long stamp = generation.get();
-        var scoped = scopes.token(player, alias);
-        chat.enqueue(name, "Do you need a pearl to reset your pearl? Whisper yes or no within 60 seconds.",
-            () -> { if (live(session)) offers.add(player, name, alias, session, System.nanoTime()); },
-            () -> stamp == generation.get() && live(session) && scoped.getAsBoolean());
+    void afterPull(UUID player,String name,dev.zenith.pearlplus.PearlEntry pearl,Object session) {
+        String base=pearl.alias();
+        if(!live(session)) return;
+        if(stock()==0) { ask(player,base,name,false); return; }
+        var loader=CONFIG.client.extra.pearlLoader.pearls.stream().filter(p->p.id().equals(pearl.target())).findFirst();
+        if(loader.isEmpty() || Proxy.getInstance().getCurrentPlayer().get()!=null) return;
+        var pos=loader.get(); var scoped=scopes.token(player,base); long generationAtPull=generation.get();
+        if (above(pos)) { drop(player,base,name,session,scoped,pos,generationAtPull); return; }
+        BARITONE.pathTo(pos.x(),pos.y()+1,pos.z()).addExecutedListener(done->{
+            if(scoped.getAsBoolean() && generation.get()==generationAtPull && live(session) && above(pos))
+                drop(player,base,name,session,scoped,pos,generationAtPull);
+        });
     }
-
-    void reply(UUID player, String message) {
-        Object session = Proxy.getInstance().getClient();
-        var reply = offers.reply(player, message, session, System.nanoTime());
-        if (reply == null || !live(session)
-            || !PLUGIN_CONFIG.autoLoad.canAutoRegister(player, reply.offer().alias())) return;
-        String name = reply.offer().name();
-        String base = reply.offer().alias();
-        var scoped = scopes.token(player, base);
-        if (!reply.yes()) {
-            whisper(player, base, name, "stay safe !");
-            ask(player, base, name, true);
-            return;
-        }
-        if (stock() == 0) { ask(player, base, name, false); return; }
-        if (deliveries.size() >= 64) { whisper(player, base, name, "I cannot drop a pearl right now. stay safe !"); return; }
-        long stamp = generation.get();
+    private boolean above(com.zenith.util.config.Config.Client.Extra.PearlLoader.Pearl pos) {
+        var feet=CACHE.getPlayerCache().getThePlayer().blockPos();
+        return feet.x()==pos.x() && feet.z()==pos.z() && feet.y()==pos.y()+1;
+    }
+    private void drop(UUID player,String base,String name,Object session,java.util.function.BooleanSupplier scoped,
+                      com.zenith.util.config.Config.Client.Extra.PearlLoader.Pearl pos,long stamp) {
         var created = new AtomicBoolean();
         var valid = new AtomicBoolean(true);
         var receipt = new dev.zenith.pearlplus.DropReceipt();
@@ -81,7 +74,7 @@ final class PearlRefill {
             @Override public MinecraftPacket packet() {
                 if (!valid.get() || !scoped.getAsBoolean() || stamp != generation.get() || !live(session)
                     || Proxy.getInstance().getCurrentPlayer().get() != null
-                    || !PLUGIN_CONFIG.autoLoad.canAutoRegister(player, reply.offer().alias())) return null;
+                    || !above(pos)) return null;
                 int slot = pearlSlot();
                 if (slot < 0) return null;
                 receipt.expect(slot, CACHE.getPlayerCache().getPlayerInventory().get(slot).getAmount());
@@ -105,9 +98,8 @@ final class PearlRefill {
             if (!deliveries.remove(delivery)) continue;
             if (!delivery.scoped().getAsBoolean() || delivery.generation() != generation.get() || !live(delivery.session())) continue;
             // Zenith also completes skipped inventory actions: require a real drop packet.
-            boolean dropped = delivery.future().getNow() && delivery.packetCreated().get();
-            whisper(delivery.player(), delivery.base(), delivery.name(), dropped ? (delivery.receipt().decreased() ? "1 pearl left my inventory. Check the ground. stay safe !" : "Sent the drop for 1 pearl. Please check the ground. stay safe !") : "I could not drop a pearl right now. stay safe !");
-            ask(delivery.player(), delivery.base(), delivery.name(), false);
+            // Automatic refill is silent. Never retry an uncertain item drop.
+
         }
     }
 

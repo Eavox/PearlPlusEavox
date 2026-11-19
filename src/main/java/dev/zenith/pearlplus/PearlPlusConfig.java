@@ -32,6 +32,7 @@ public class PearlPlusConfig {
                 if (autoDetect.registered != null) changed |= autoDetect.registered.entrySet().removeIf(e ->
                     player.equals(e.getValue().owner()) && base.equalsIgnoreCase(e.getValue().alias()));
                 if (autoDetect.ignoredPearls == null) autoDetect.ignoredPearls = new LinkedHashMap<>();
+                autoDetect.chamberOrder.remove(player + "/" + base.toLowerCase(java.util.Locale.ROOT));
                 autoDetect.ignoredPearls.put(player + "/" + base.toLowerCase(java.util.Locale.ROOT), new java.util.HashSet<>(visiblePearls));
             }
             if (keepAccess && hadAccess) autoLoad.allowBase(player, name, base);
@@ -140,7 +141,18 @@ public class PearlPlusConfig {
         public volatile boolean enabled = true;
         public volatile String baseName = "";
         public Map<String, java.util.Set<UUID>> ignoredPearls = new LinkedHashMap<>();
+        public Map<String,List<String>> chamberOrder = new LinkedHashMap<>();
+        public Map<String,java.util.Set<UUID>> resetPearls = new LinkedHashMap<>();
+        public synchronized List<String> chambers(UUID player, String base) {
+            return List.copyOf(chamberOrder.getOrDefault(player + "/" + base.toLowerCase(java.util.Locale.ROOT), List.of()));
+        }
+        public synchronized void recordChamber(UUID player,String base,String main,String target) {
+            var list=chamberOrder.computeIfAbsent(player+"/"+base.toLowerCase(java.util.Locale.ROOT), k->new ArrayList<>());
+            if(list.isEmpty()) list.add(main);
+            if(!list.contains(target)) list.add(target);
+        }
         public synchronized boolean ignored(UUID player, String base, UUID pearl) {
+            if (base != null && resetPearls.getOrDefault(base,java.util.Set.of()).contains(pearl)) return true;
             if (ignoredPearls == null || base == null) return false;
             var ids = ignoredPearls.get(player + "/" + base.toLowerCase(java.util.Locale.ROOT));
             return ids != null && ids.contains(pearl);

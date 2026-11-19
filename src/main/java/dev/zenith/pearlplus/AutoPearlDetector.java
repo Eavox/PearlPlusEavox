@@ -34,6 +34,7 @@ public final class AutoPearlDetector {
         var observation = observations.computeIfAbsent(pearl, id -> new Observation(owner, sequence++));
         if (observation.owner == null) observation.owner = owner;
     }
+    public boolean ownedBy(UUID pearl, UUID player) { var observation=observations.get(pearl); return observation!=null && observation.owner!=null && player.equals(observation.owner.uuid()); }
     public long unknownOwners() { return observations.values().stream().filter(o -> o.owner == null).count(); }
     public void forget(UUID pearl) { observations.remove(pearl); }
     public void clear() { observations.clear(); }

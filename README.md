@@ -1,4 +1,11 @@
-# PearlPlus 1.1.16
+# PearlPlus 1.1.17
+
+**Current behavior in 1.1.17**: Set the bot's base with `pp base crew`. Every identifiable player's settled pearl chamber is recorded automatically; `pp allow` is no longer needed. Management commands still use the regular Zenith client whitelist/owner checks. A player's first chamber stays main. On `load crew`, an empty main can fall back to a verified occupied backup; rethrowing at the main restores first priority. Unloaded or uncertain main chambers are not treated as empty. The first save and extra backups while the original is occupied are silent. A newly registered different chamber can trigger a save whisper when the original spot is empty.
+
+`pp list [page]` shows saved spots, main first, and the last observed pearl count for each. `pp reset all` clears every player's locations for the configured base and ignores pearls currently visible at reset. Keep the base name and throw fresh pearls at the new site. Legacy manual loaders can still be explicitly assigned. `pp deny` clears a binding but is no longer a permanent access ban. Player-name arguments suggest online usernames.
+
+`pp refill on/off` now controls automatic single-item drops and the existing once-per-player empty-stock donation request. No yes/no reply is required. The bot checks its position above the actual trigger before dispensing. If the spot is unreachable it skips the drop. The following older version notes describe previous workflows.
+
 
 Allow selected players to activate registered ZenithProxy pearl loaders through whispers or public chat, without granting account-owner permissions.
 
@@ -12,12 +19,12 @@ On Linux, run these shell commands **from your ZenithProxy folder**:
 
 ```sh
 mkdir -p plugins
-curl -fL --retry 3 -o plugins/PearlPlus-1.1.16.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.16/PearlPlus-1.1.16.jar
+curl -fL --retry 3 -o plugins/PearlPlus-1.1.17.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.17/PearlPlus-1.1.17.jar
 ```
 
 Use Zenith's **Java release channel**. Run `plugins on` in the **Zenith console**, then restart Zenith and run `plugins list` to confirm PearlPlus loaded. Remove older PearlPlus JARs before restarting, but keep the config.
 
-Build with `./gradlew build` (Windows: `gradlew.bat build`). Place `build/libs/PearlPlus-1.1.16.jar` in the proxy's plugins directory, replacing the old PearlPlus JAR, and restart Zenith. Do not keep both plugin versions installed.
+Build with `./gradlew build` (Windows: `gradlew.bat build`). Place `build/libs/PearlPlus-1.1.17.jar` in the proxy's plugins directory, replacing the old PearlPlus JAR, and restart Zenith. Do not keep both plugin versions installed.
 
 Configuration remains in `plugins/config/pearl-plus.json`. Existing `allowed` UUID lists and `alias=target` entries are preserved. The new `playerNames` map caches display names; older entries show UUIDs until a name is learned from an authorized request or an allow command. Listing never requires a network lookup.
 

@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static com.github.rfresh2.EventConsumer.of;
+import static com.zenith.Globals.MODULE;
 import static com.zenith.Globals.COMMAND;
 import static com.zenith.Globals.CONFIG;
 import static dev.zenith.pearlplus.PearlPlusPlugin.PLUGIN_CONFIG;
@@ -155,10 +156,6 @@ public class AutoLoadModule extends Module {
 
     private void onWhisper(WhisperChatEvent event) {
         if (event.outgoing()) return;
-        synchronized (stateLock) {
-            if (event.sender() != null && event.sender().getProfileId() != null)
-                refill.reply(event.sender().getProfileId(), event.message());
-        }
         processLoadCommand(event.sender(), event.message(), false);
     }
 
@@ -177,7 +174,9 @@ public class AutoLoadModule extends Module {
             if (scheduler == null || scheduler.isShutdown() || !config.enabled) return;
             var selected = input.get().select(config.entries(sender.getProfileId()));
             if (selected.isEmpty()) return; // unassigned users cannot produce log or chat spam
-            PearlEntry pearl = selected.get();
+            String target=MODULE.get(AutoDetectModule.class).choose(sender.getProfileId(),selected.get());
+            if(target==null) return;
+            PearlEntry pearl=new PearlEntry(selected.get().alias(),target);
             var proxy = Proxy.getInstance();
             if (!proxy.isConnected() || proxy.isInQueue()) return;
             var automatic = PLUGIN_CONFIG.autoDetect.get(pearl.target());
@@ -250,7 +249,7 @@ public class AutoLoadModule extends Module {
             discordAndIngameNotification(Embed.builder().title("Pearl interaction completed")
                 .addField("Player", name).addField("Pearl", pearl.alias()).successColor());
             try {
-                refill.offer(player, name, pearl.alias(), session);
+                refill.afterPull(player,name,pearl,session);
             } catch (Exception e) {
                 // Optional refill failures must not leave registration blocked behind a completed load.
                 warn("Spare pearl offer failed: {}", e.getMessage());
