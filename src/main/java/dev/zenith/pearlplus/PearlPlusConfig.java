@@ -73,7 +73,6 @@ public class PearlPlusConfig {
     public final AutoLoadConfig autoLoad = new AutoLoadConfig();
     public static class AutoLoadConfig {
         public volatile boolean enabled = true;
-        public volatile boolean allowNoiseAfterPearl = false;
         public volatile int publicChatDelaySeconds = 7;
         public volatile String publicPullMessage = "{player} has been pulled !";
         public Map<UUID, List<String>> allowed = new LinkedHashMap<>();

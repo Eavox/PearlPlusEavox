@@ -61,6 +61,11 @@ public class AutoLoadModule extends Module {
     public void whisper(UUID player, String base, String name, String message) {
         chat.enqueue(name, message, () -> {}, scopes.token(player, base));
     }
+    public void remind(UUID player, String base, String name, java.util.function.BooleanSupplier stillEmpty) {
+        var active = scopes.token(player, base);
+        chat.enqueue(name, "I have no pearl recorded for you at " + base + ". Throw a new pearl into your chamber to reset it.",
+            () -> {}, () -> active.getAsBoolean() && stillEmpty.getAsBoolean());
+    }
     public void cancelPlayer(UUID player, String base) {
         synchronized (stateLock) {
             scopes.cancel(player, base);
@@ -167,7 +172,7 @@ public class AutoLoadModule extends Module {
         var config = PLUGIN_CONFIG.autoLoad;
         if (!config.enabled || sender == null
             || sender.getProfileId() == null || sender.getName() == null) return;
-        var input = LoadInput.parse(message, publicChat || config.allowNoiseAfterPearl);
+        var input = LoadInput.parse(message);
         if (input.isEmpty()) return;
         String name = sender.getName();
         synchronized (stateLock) {

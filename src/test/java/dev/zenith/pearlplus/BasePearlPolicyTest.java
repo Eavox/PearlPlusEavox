@@ -91,8 +91,8 @@ class BasePearlPolicyTest {
         assertTrue(BasePearlPolicy.canAssign(friend, scope, "crewbase", "friend-target", List.of(), Map.of()));
         config.autoLoad.allow(eavox, "Eavox", new PearlEntry("crewbase", "eavox-target"));
         config.autoLoad.allow(friend, "Friend", new PearlEntry("crewbase", "friend-target"));
-        var publicChat = LoadInput.parse("load Crewbase", true).orElseThrow();
-        var whisper = LoadInput.parse("load crewbase", false).orElseThrow();
+        var publicChat = LoadInput.parse("load Crewbase").orElseThrow();
+        var whisper = LoadInput.parse("load crewbase").orElseThrow();
         assertEquals("eavox-target", publicChat.select(config.autoLoad.entries(eavox)).orElseThrow().target());
         assertEquals("friend-target", whisper.select(config.autoLoad.entries(friend)).orElseThrow().target());
     }

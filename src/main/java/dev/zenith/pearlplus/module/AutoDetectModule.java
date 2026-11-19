@@ -82,7 +82,10 @@ public class AutoDetectModule extends Module {
 
     @Override public void onDisable() { reset(); }
 
+    private final Map<UUID,dev.zenith.pearlplus.EmptyPearlTimer> reminders=new HashMap<>();
+    private void clearReminders() { reminders.values().forEach(t->t.uncertain()); reminders.clear(); }
     private synchronized void reset() {
+        clearReminders();
         livePearls=Map.of(); scanScope=null;
         detector.clear();
         observedEntities.clear();
@@ -98,6 +101,7 @@ public class AutoDetectModule extends Module {
             if (entity.getEntityType() == EntityType.ENDER_PEARL && entity.getUuid() != null)
                 visible.add(entity.getUuid());
         }
+        if(base.equalsIgnoreCase(PLUGIN_CONFIG.autoDetect.baseName)) { var timer=reminders.remove(player); if(timer!=null) timer.uncertain(); }
         boolean changed = PLUGIN_CONFIG.clearChamber(player, base, keepAccess, visible);
         // Keep ownership observations for unrelated pearls, including owners outside render range.
         scanStatus = "Chamber reset; waiting for a fresh scan";
@@ -122,7 +126,7 @@ public class AutoDetectModule extends Module {
         ticks = 0;
         String currentScope = currentScope();
         if (!Objects.equals(scope, currentScope)) {
-            if (scope != null) { detector.clear(); observedEntities.clear(); }
+            if (scope != null) { clearReminders(); detector.clear(); observedEntities.clear(); }
             scope = currentScope;
         }
         var pearls = new ArrayList<AutoPearlDetector.Pearl>();
@@ -140,6 +144,7 @@ public class AutoDetectModule extends Module {
                 if (pearls.size() > AutoPearlDetector.MAX_TRACKED) {
                     detector.clear();
                     livePearls=Map.of(); scanTime=0;
+                    reminders.values().forEach(t->t.uncertain());
                     scanStatus = "Detection paused: more than 256 visible pearls";
                     return;
                 }
@@ -172,7 +177,33 @@ public class AutoDetectModule extends Module {
         }
         livePearls=Map.copyOf(live); scanScope=scope; scanTime=System.nanoTime();
         scanStatus="Visible pearls: "+pearls.size()+"; settled chambers: "+candidates.size()+"; unknown owners: "+detector.unknownOwners();
+        updateReminders(base, live.keySet(), pearls, changed ? PLUGIN_CONFIG.autoDetect.snapshot() : saved);
         if(changed) saveConfigAsync();
+    }
+    private void updateReminders(String base,Set<String> live,List<AutoPearlDetector.Pearl> pearls,Map<String,AutoPearl> saved) {
+        var occupied=new HashSet<UUID>();
+        for(String target:live) { var record=saved.get(target); if(record!=null && base.equalsIgnoreCase(record.alias()) && scope.equals(record.scope())) occupied.add(record.owner()); }
+        for(UUID player:occupied) reminders.computeIfAbsent(player,id->new dev.zenith.pearlplus.EmptyPearlTimer()).occupied();
+        if(reminders.isEmpty()) return;
+        var uncertain=new HashSet<UUID>();
+        // An unloaded chamber, an ambiguous projectile, or one still settling cannot prove emptiness.
+        var columns=new HashMap<Long,List<Integer>>();
+        for(var pearl:pearls) {
+            int x=(int)Math.floor(pearl.x()), z=(int)Math.floor(pearl.z());
+            columns.computeIfAbsent(((long)x<<32) ^ (z & 0xffffffffL),k->new ArrayList<>()).add((int)Math.floor(pearl.y()));
+        }
+        for(var chamber:saved.values()) {
+            if(!base.equalsIgnoreCase(chamber.alias()) || !scope.equals(chamber.scope()) || occupied.contains(chamber.owner())) continue;
+            long column=((long)chamber.x()<<32) ^ (chamber.z() & 0xffffffffL);
+            if(!World.isChunkLoadedBlockPos(chamber.x(),chamber.z()) || columns.getOrDefault(column,List.of()).stream().anyMatch(y->y<=chamber.y() && y>=chamber.y()-2)) uncertain.add(chamber.owner());
+        }
+        long now=System.nanoTime();
+        reminders.forEach((player,timer)->{
+            if(occupied.contains(player)) return;
+            if(uncertain.contains(player)) { timer.uncertain(); return; }
+            var valid=timer.empty(now);
+            if(valid!=null) MODULE.get(AutoLoadModule.class).remind(player,base,PLUGIN_CONFIG.autoLoad.displayName(player),valid);
+        });
     }
     public int visibleCount(String target) { return livePearls.getOrDefault(target,Set.of()).size(); }
     private volatile Map<String,Set<UUID>> livePearls=Map.of();
@@ -200,6 +231,7 @@ public class AutoDetectModule extends Module {
         return null;
     }
     public synchronized int resetAll(String base) {
+        clearReminders();
         var config=PLUGIN_CONFIG; var players=new HashSet<UUID>();
         config.autoDetect.snapshot().values().stream().filter(c->c.alias().equalsIgnoreCase(base)).forEach(c->players.add(c.owner()));
         config.autoLoad.accessSnapshot().forEach((id,list)->{if(list.stream().anyMatch(base::equalsIgnoreCase)) players.add(id);});

@@ -1,4 +1,7 @@
-# PearlPlus 1.1.18
+# PearlPlus 1.1.19
+
+**1.1.19**: After the last observed recorded pearl at this base disappears, the bot whispers its owner at one and five minutes of observed emptiness. An occupied main or backup cancels pending reminders. Reminders use the normal random suffix, independently of refill. Disconnects and base resets clear the timers. Both public and whispered `load crew optional extra words` work automatically.
+
 
 **1.1.18 chamber handoff:** When a different player settles a pearl in a vacated automatic chamber, they inherit the spot. The previous owner's first remaining backup becomes their main. If both players still have physical pearls on the same trigger, it cannot pull them separately and remains blocked.
 
@@ -22,12 +25,12 @@ On Linux, run these shell commands **from your ZenithProxy folder**:
 
 ```sh
 mkdir -p plugins
-curl -fL --retry 3 -o plugins/PearlPlus-1.1.18.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.18/PearlPlus-1.1.18.jar
+curl -fL --retry 3 -o plugins/PearlPlus-1.1.19.jar https://github.com/Eavox/PearlPlusEavox/releases/download/1.1.19/PearlPlus-1.1.19.jar
 ```
 
 Use Zenith's **Java release channel**. Run `plugins on` in the **Zenith console**, then restart Zenith and run `plugins list` to confirm PearlPlus loaded. Remove older PearlPlus JARs before restarting, but keep the config.
 
-Build with `./gradlew build` (Windows: `gradlew.bat build`). Place `build/libs/PearlPlus-1.1.18.jar` in the proxy's plugins directory, replacing the old PearlPlus JAR, and restart Zenith. Do not keep both plugin versions installed.
+Build with `./gradlew build` (Windows: `gradlew.bat build`). Place `build/libs/PearlPlus-1.1.19.jar` in the proxy's plugins directory, replacing the old PearlPlus JAR, and restart Zenith. Do not keep both plugin versions installed.
 
 Configuration remains in `plugins/config/pearl-plus.json`. Existing `allowed` UUID lists and `alias=target` entries are preserved. The new `playerNames` map caches display names; older entries show UUIDs until a name is learned from an authorized request or an allow command. Listing never requires a network lookup.
 
@@ -42,7 +45,6 @@ pp off
 pp allow <playerName> <keyword> [pearlId]
 pp deny <playerName-or-UUID> <keyword>
 pp list [page]
-pp strict <on/off>
 pp base [name]
 pp autodetect <on/off>
 pp delay <seconds>
@@ -64,7 +66,7 @@ Both public chat and whispers work whenever PearlPlus is enabled (`pp on`). Whis
 /w <botName> load Spawn
 ```
 
-Without a keyword, the first valid assigned entry is used. An unassigned keyword is always rejected. Strict mode rejects extra arguments; `pp strict off` allows trailing anti-spam text after a valid keyword.
+Without a keyword, the first valid assigned entry is used. An unassigned keyword is always rejected. Public and whispered load commands accept trailing words after a valid keyword.
 
 Public chat examples (no prefix):
 

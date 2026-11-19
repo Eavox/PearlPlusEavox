@@ -4,10 +4,10 @@ import java.util.List;
 import java.util.Optional;
 
 public record LoadInput(String alias) {
-    public static Optional<LoadInput> parse(String message, boolean allowNoise) {
+    public static Optional<LoadInput> parse(String message) {
         if (message == null) return Optional.empty();
         String[] words = message.trim().split("\\s+", 3);
-        if (!words[0].equalsIgnoreCase("load") || (!allowNoise && words.length > 2))
+        if (!words[0].equalsIgnoreCase("load"))
             return Optional.empty();
         return Optional.of(new LoadInput(words.length > 1 ? words[1] : null));
     }

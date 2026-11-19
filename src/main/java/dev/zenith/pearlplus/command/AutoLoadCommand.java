@@ -49,7 +49,7 @@ public class AutoLoadCommand extends Command {
         return CommandUsage.builder().name("pearl+").category(CommandCategory.MODULE)
             .description("Allow players to load assigned pearls through whispers or public chat.")
             .usageLines("<on/off>", "allow <playerName> <keyword> [pearlId]",
-                "deny <playerName/UUID> <keyword>", "reset <playerName/UUID> <keyword>", "list [page]", "strict <on/off>",
+                "deny <playerName/UUID> <keyword>", "reset <playerName/UUID> <keyword>", "list [page]",
                 "stock", "refill <on/off/reset>", "status", "base [name]", "autodetect <on/off>", "delay <0-300 seconds>", "message <text>")
             .aliases("pp").build();
     }
@@ -112,12 +112,6 @@ public class AutoLoadCommand extends Command {
                 .then(argument("pearlName", wordWithChars()).executes(c -> { return clearChamber(c, true); }))))
             .then(literal("list").executes(c -> { return list(c.getSource(), 1); })
                 .then(argument("page", integer(1)).executes(c -> { return list(c.getSource(), getInteger(c, "page")); })))
-            .then(literal("strict").then(argument("toggle", toggle()).executes(c -> {
-                boolean strict = getToggle(c, "toggle");
-                PLUGIN_CONFIG.autoLoad.allowNoiseAfterPearl = !strict;
-                c.getSource().getEmbed().title("Pearl+ strict " + toggleStrCaps(strict));
-                return OK;
-            })))
             .then(literal("base").executes(c -> {
                 String base = AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
                 c.getSource().getEmbed().title(base == null ? "Base not set" : "Base: " + base)

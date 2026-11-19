@@ -40,28 +40,28 @@ class PearlPlusTest {
 
     @Test void commandBoundaryIsExact() {
         for (String message : List.of("loader", "loading Spawn", "!load Spawn", ""))
-            assertTrue(LoadInput.parse(message, true).isEmpty());
-        assertTrue(LoadInput.parse("  LoAd   SpAwN  ", false).isPresent());
+            assertTrue(LoadInput.parse(message).isEmpty());
+        assertTrue(LoadInput.parse("  LoAd   SpAwN  ").isPresent());
     }
 
-    @Test void strictModeRejectsNoise() {
-        assertTrue(LoadInput.parse("load Spawn random", false).isEmpty());
-        var input = LoadInput.parse("load Spawn random trailing noise", true).orElseThrow();
+    @Test void loadAcceptsTrailingWords() {
+        assertTrue(LoadInput.parse("load Spawn random").isPresent());
+        var input = LoadInput.parse("load Spawn random trailing noise").orElseThrow();
         assertEquals("Spawn", input.alias());
     }
 
     @Test void permissionsAreNeverBypassedByNoise() {
-        var input = LoadInput.parse("load Forbidden random", true).orElseThrow();
+        var input = LoadInput.parse("load Forbidden random").orElseThrow();
         assertTrue(input.select(List.of("Spawn=PlayerOne")).isEmpty());
     }
 
     @Test void defaultSelectionSkipsMalformedEntries() {
-        var input = LoadInput.parse("load", false).orElseThrow();
+        var input = LoadInput.parse("load").orElseThrow();
         assertEquals("PlayerOne", input.select(Arrays.asList(null, "", "Spawn=PlayerOne")).orElseThrow().target());
     }
 
     @Test void aliasesIgnoreCaseButTargetsDoNot() {
-        var input = LoadInput.parse("load sPaWn", false).orElseThrow();
+        var input = LoadInput.parse("load sPaWn").orElseThrow();
         assertEquals("PlayerOne", input.select(List.of("Spawn=PlayerOne")).orElseThrow().target());
     }
 
