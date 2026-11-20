@@ -22,11 +22,11 @@ class AutoPearlDetectorTest {
     @Test void reconnectRestoresOneUnknownPearlOnlyAtItsSavedTrigger() {
         var detector = new AutoPearlDetector();
         var memory = Map.of(new Position(2,11,3),owners.get(7));
-        detector.scan(List.of(pearl),Map.of(),id->true,chamber,0,(o,id)->true,false,memory);
-        var found=detector.scan(List.of(pearl),Map.of(),id->true,chamber,seconds(6),(o,id)->true,false,memory);
+        detector.scan(List.of(pearl),Map.of(),chamber,0,(o,id)->true,false,memory);
+        var found=detector.scan(List.of(pearl),Map.of(),chamber,seconds(6),(o,id)->true,false,memory);
         assertEquals(owner,found.getFirst().owner().uuid());
         assertTrue(detector.ownedBy(pearlId,owner));
-        assertTrue(detector.scan(List.of(pearl),Map.of(),id->true,chamber,seconds(7),(o,id)->true,false,Map.of()).isEmpty());
+        assertTrue(detector.scan(List.of(pearl),Map.of(),chamber,seconds(7),(o,id)->true,false,Map.of()).isEmpty());
     }
 
     @Test void sharedTriggerBlocksMemoryAndObservedThrowOverridesItOnceAlone() {
@@ -35,9 +35,9 @@ class AutoPearlDetectorTest {
         var cloudy = new Owner(UUID.randomUUID(),"Cloudy");
         var fresh = new Pearl(UUID.randomUUID(),12,2.5,10.3,3.5);
         detector.captureOwner(fresh.uuid(),cloudy);
-        for (int t : new int[]{0,6}) assertTrue(detector.scan(List.of(pearl,fresh),Map.of(),id->true,
+        for (int t : new int[]{0,6}) assertTrue(detector.scan(List.of(pearl,fresh),Map.of(),
             chamber,seconds(t),(o,id)->true,false,memory).isEmpty());
-        var result=detector.scan(List.of(fresh),Map.of(),id->true,chamber,seconds(7),(o,id)->true,false,memory);
+        var result=detector.scan(List.of(fresh),Map.of(),chamber,seconds(7),(o,id)->true,false,memory);
         assertEquals(cloudy,result.getFirst().owner());
     }
 
@@ -59,30 +59,24 @@ class AutoPearlDetectorTest {
 
     @Test void requiresFiveSecondsOfSettling() {
         var detector = new AutoPearlDetector();
-        assertTrue(detector.scan(List.of(pearl), owners, id -> true, chamber, 0).isEmpty());
-        assertTrue(detector.scan(List.of(pearl), owners, id -> true, chamber, seconds(4)).isEmpty());
-        var result = detector.scan(List.of(pearl), owners, id -> true, chamber, seconds(5));
+        assertTrue(detector.scan(List.of(pearl), owners, chamber, 0).isEmpty());
+        assertTrue(detector.scan(List.of(pearl), owners, chamber, seconds(4)).isEmpty());
+        var result = detector.scan(List.of(pearl), owners, chamber, seconds(5));
         assertEquals(1, result.size());
         assertEquals(owner, result.getFirst().owner().uuid());
         assertEquals(new Position(2, 11, 3), result.getFirst().trigger());
     }
 
-    @Test void nonWhitelistedOwnerNeverRegisters() {
-        var detector = new AutoPearlDetector();
-        detector.scan(List.of(pearl), owners, id -> false, chamber, 0);
-        assertTrue(detector.scan(List.of(pearl), owners, id -> false, chamber, seconds(10)).isEmpty());
-    }
-
     @Test void unknownOwnerIsNotInferredLaterFromReusedEntityId() {
         var detector = new AutoPearlDetector();
-        detector.scan(List.of(pearl), Map.of(), id -> true, chamber, 0);
-        assertTrue(detector.scan(List.of(pearl), owners, id -> true, chamber, seconds(10)).isEmpty());
+        detector.scan(List.of(pearl), Map.of(), chamber, 0);
+        assertTrue(detector.scan(List.of(pearl), owners, chamber, seconds(10)).isEmpty());
     }
 
     @Test void ownerBindingSurvivesOwnerLeavingRenderRange() {
         var detector = new AutoPearlDetector();
-        detector.scan(List.of(pearl), owners, id -> true, chamber, 0);
-        assertEquals(owner, detector.scan(List.of(pearl), Map.of(), id -> true, chamber, seconds(5))
+        detector.scan(List.of(pearl), owners, chamber, 0);
+        assertEquals(owner, detector.scan(List.of(pearl), Map.of(), chamber, seconds(5))
             .getFirst().owner().uuid());
     }
 
@@ -91,30 +85,30 @@ class AutoPearlDetectorTest {
         var other = new Pearl(UUID.randomUUID(), 8, 2.6, 10.4, 3.5);
         var map = new HashMap<>(owners);
         map.put(8, new Owner(UUID.randomUUID(), "Other"));
-        detector.scan(List.of(pearl, other), map, id -> true, chamber, 0);
-        assertTrue(detector.scan(List.of(pearl, other), map, id -> true, chamber, seconds(10)).isEmpty());
+        detector.scan(List.of(pearl, other), map, chamber, 0);
+        assertTrue(detector.scan(List.of(pearl, other), map, chamber, seconds(10)).isEmpty());
     }
 
     @Test void unknownPearlSharingTriggerAlsoBlocksRegistration() {
         var detector = new AutoPearlDetector();
         var other = new Pearl(UUID.randomUUID(), 0, 2.6, 10.4, 3.5);
-        detector.scan(List.of(pearl, other), owners, id -> true, chamber, 0);
-        assertTrue(detector.scan(List.of(pearl, other), owners, id -> true, chamber, seconds(10)).isEmpty());
+        detector.scan(List.of(pearl, other), owners, chamber, 0);
+        assertTrue(detector.scan(List.of(pearl, other), owners, chamber, seconds(10)).isEmpty());
     }
 
     @Test void brokenChamberResetsSettleTimer() {
         var detector = new AutoPearlDetector();
-        detector.scan(List.of(pearl), owners, id -> true, chamber, 0);
-        detector.scan(List.of(pearl), owners, id -> true, (x, y, z) -> "air", seconds(4));
-        assertTrue(detector.scan(List.of(pearl), owners, id -> true, chamber, seconds(6)).isEmpty());
-        assertEquals(1, detector.scan(List.of(pearl), owners, id -> true, chamber, seconds(11)).size());
+        detector.scan(List.of(pearl), owners, chamber, 0);
+        detector.scan(List.of(pearl), owners, (x, y, z) -> "air", seconds(4));
+        assertTrue(detector.scan(List.of(pearl), owners, chamber, seconds(6)).isEmpty());
+        assertEquals(1, detector.scan(List.of(pearl), owners, chamber, seconds(11)).size());
     }
 
     @Test void disconnectClearRequiresFreshObservation() {
         var detector = new AutoPearlDetector();
-        detector.scan(List.of(pearl), owners, id -> true, chamber, 0);
+        detector.scan(List.of(pearl), owners, chamber, 0);
         detector.clear();
-        assertTrue(detector.scan(List.of(pearl), owners, id -> true, chamber, seconds(10)).isEmpty());
+        assertTrue(detector.scan(List.of(pearl), owners, chamber, seconds(10)).isEmpty());
     }
 
     @Test void trackingIsBounded() {
@@ -122,7 +116,7 @@ class AutoPearlDetectorTest {
         var flood = new ArrayList<Pearl>();
         for (int i = 0; i <= MAX_TRACKED; i++)
             flood.add(new Pearl(UUID.randomUUID(), 7, 2.5, 10.3, 3.5));
-        assertTrue(detector.scan(flood, owners, id -> true, chamber, seconds(10)).isEmpty());
+        assertTrue(detector.scan(flood, owners, chamber, seconds(10)).isEmpty());
     }
 
     @Test void autoTargetsAreStableButScopedToOwnerServerDimensionAndPosition() {
@@ -146,19 +140,18 @@ class AutoPearlDetectorTest {
 
     @Test void revokingPermissionDoesNotEraseRememberedRegistration() {
         var config = new PearlPlusConfig();
-        config.autoLoad.allow(owner, "Alex", new PearlEntry("pearl1", "auto-target"));
+        config.autoLoad.assign(owner, "Alex", new PearlEntry("pearl1", "auto-target"));
         config.autoDetect.remember("auto-target", new PearlPlusConfig.AutoPearl(owner, "pearl1", "scope", 2, 11, 3));
-        assertTrue(config.autoLoad.deny(owner, "pearl1"));
+        assertTrue(config.autoLoad.removeAssignment(owner, "pearl1"));
         assertNotNull(config.autoDetect.get("auto-target"));
         assertTrue(config.autoLoad.entries(owner).isEmpty());
     }
 
-    @Test void automaticLoadRequiresCorrectOwnerWhitelistAndScope() {
+    @Test void automaticLoadRequiresCorrectOwnerAndScope() {
         var registered = new PearlPlusConfig.AutoPearl(owner, "pearl1", "scope", 2, 11, 3);
-        assertTrue(AutoPearlAccess.mayLoad(registered, owner, "scope", true));
-        assertFalse(AutoPearlAccess.mayLoad(registered, owner, "scope", false));
-        assertFalse(AutoPearlAccess.mayLoad(registered, UUID.randomUUID(), "scope", true));
-        assertFalse(AutoPearlAccess.mayLoad(registered, owner, "other-dimension", true));
-        assertTrue(AutoPearlAccess.mayLoad(null, owner, "scope", false)); // manual grants still supported
+        assertTrue(AutoPearlAccess.mayLoad(registered, owner, "scope"));
+        assertFalse(AutoPearlAccess.mayLoad(registered, UUID.randomUUID(), "scope"));
+        assertFalse(AutoPearlAccess.mayLoad(registered, owner, "other-dimension"));
+        assertTrue(AutoPearlAccess.mayLoad(null, owner, "scope")); // manual grants still supported
     }
 }

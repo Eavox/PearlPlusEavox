@@ -23,11 +23,9 @@ public class PearlPlusConfig {
     }
 
     /** Clear the base binding, retaining other players and other bases. */
-    public boolean clearChamber(UUID player, String base, boolean keepAccess, java.util.Set<UUID> visiblePearls) {
+    public boolean clearChamber(UUID player, String base, java.util.Set<UUID> visiblePearls) {
         synchronized (autoLoad) {
-            boolean hadAccess = autoLoad.canAutoRegister(player, base);
-            String name = autoLoad.displayName(player);
-            boolean changed = autoLoad.deny(player, base);
+            boolean changed = autoLoad.removeAssignment(player, base);
             synchronized (autoDetect) {
                 if (autoDetect.registered != null) changed |= autoDetect.registered.entrySet().removeIf(e ->
                     player.equals(e.getValue().owner()) && base.equalsIgnoreCase(e.getValue().alias()));
@@ -35,7 +33,6 @@ public class PearlPlusConfig {
                 autoDetect.chamberOrder.remove(player + "/" + base.toLowerCase(java.util.Locale.ROOT));
                 autoDetect.ignoredPearls.put(player + "/" + base.toLowerCase(java.util.Locale.ROOT), new java.util.HashSet<>(visiblePearls));
             }
-            if (keepAccess && hadAccess) autoLoad.allowBase(player, name, base);
             return changed;
         }
     }
@@ -48,7 +45,7 @@ public class PearlPlusConfig {
                 String base=previous.alias();
                 var nextMain=autoLoad.entries(next).stream().flatMap(v->PearlEntry.parse(v).stream())
                     .filter(e->e.alias().equalsIgnoreCase(base)).findFirst();
-                if(nextMain.isPresent() && autoDetect.get(nextMain.get().target())==null) return false;
+                nextMain = nextMain.filter(entry -> autoDetect.get(entry.target()) != null);
                 // Preserve deliberate manual grants, including a second alias for this loader.
                 for(var row:autoLoad.snapshot().entrySet()) for(String raw:row.getValue()) {
                     var e=PearlEntry.parse(raw);
@@ -60,10 +57,10 @@ public class PearlPlusConfig {
                 boolean wasMain=autoLoad.entries(previous.owner()).stream().flatMap(v->PearlEntry.parse(v).stream()).anyMatch(e->e.alias().equalsIgnoreCase(base)&&e.target().equals(target));
                 if(wasMain) {
                     autoLoad.removeAssignment(previous.owner(),base);
-                    if(!remaining.isEmpty()) autoLoad.allow(previous.owner(),oldName,new PearlEntry(base,remaining.getFirst()));
+                    if(!remaining.isEmpty()) autoLoad.assign(previous.owner(),oldName,new PearlEntry(base,remaining.getFirst()));
                 }
                 autoDetect.chamberOrder.put(previous.owner()+"/"+base.toLowerCase(java.util.Locale.ROOT),remaining);
-                if(nextMain.isEmpty()) autoLoad.allow(next,name,new PearlEntry(base,target));
+                if(nextMain.isEmpty()) autoLoad.assign(next,name,new PearlEntry(base,target));
                 autoDetect.remember(target,new AutoPearl(next,base,previous.scope(),previous.x(),previous.y(),previous.z()));
                 autoDetect.recordChamber(next,base,nextMain.map(PearlEntry::target).orElse(target),target);
                 return true;
@@ -75,35 +72,9 @@ public class PearlPlusConfig {
         public volatile boolean enabled = true;
         public volatile int publicChatDelaySeconds = 7;
         public volatile String publicPullMessage = "{player} has been pulled !";
+        // Historical JSON key for saved player-to-chamber assignments.
         public Map<UUID, List<String>> allowed = new LinkedHashMap<>();
         public Map<UUID, String> playerNames = new LinkedHashMap<>();
-        public Map<UUID, List<String>> baseAccess = new LinkedHashMap<>();
-
-        public synchronized void allowBase(UUID uuid, String name, String base) {
-            if (baseAccess == null) baseAccess = new LinkedHashMap<>();
-            var bases = baseAccess.computeIfAbsent(uuid, ignored -> new ArrayList<>());
-            if (bases.stream().noneMatch(b -> b.equalsIgnoreCase(base))) bases.add(base);
-            rememberName(uuid, name);
-        }
-
-        public synchronized boolean hasExplicitBaseAccess(UUID uuid, String base) {
-            return baseAccess != null && baseAccess.get(uuid) != null
-                && baseAccess.get(uuid).stream().anyMatch(b -> b.equalsIgnoreCase(base));
-        }
-
-        public synchronized boolean canAutoRegister(UUID uuid, String base) {
-            return hasExplicitBaseAccess(uuid, base) || entries(uuid).stream()
-                .flatMap(v -> PearlEntry.parse(v).stream()).anyMatch(p -> p.alias().equalsIgnoreCase(base));
-        }
-
-        public synchronized Map<UUID, List<String>> accessSnapshot() {
-            Map<UUID, List<String>> copy = new LinkedHashMap<>();
-            if (baseAccess != null) baseAccess.forEach((id, bases) -> {
-                if (id != null && bases != null) copy.put(id, new ArrayList<>(bases));
-            });
-            return copy;
-        }
-
         public synchronized List<String> entries(UUID uuid) {
             if (allowed == null) allowed = new LinkedHashMap<>();
             var entries = allowed.get(uuid);
@@ -118,7 +89,7 @@ public class PearlPlusConfig {
             return copy;
         }
 
-        public synchronized void allow(UUID uuid, String name, PearlEntry pearl) {
+        public synchronized void assign(UUID uuid, String name, PearlEntry pearl) {
             if (allowed == null) allowed = new LinkedHashMap<>();
             var entries = allowed.computeIfAbsent(uuid, ignored -> new ArrayList<>());
             for (int i = 0; i < entries.size(); i++) {
@@ -132,16 +103,6 @@ public class PearlPlusConfig {
             rememberName(uuid, name);
         }
 
-        public synchronized boolean deny(UUID uuid, String alias) {
-            boolean removedAccess = false;
-            if (baseAccess != null && baseAccess.get(uuid) != null) {
-                removedAccess = baseAccess.get(uuid).removeIf(b -> b.equalsIgnoreCase(alias));
-                if (baseAccess.get(uuid).isEmpty()) baseAccess.remove(uuid);
-            }
-            return removeAssignment(uuid, alias) || removedAccess;
-        }
-
-        /** Updating a chamber must not revoke the owner's independent base grant. */
         public synchronized boolean removeAssignment(UUID uuid, String alias) {
             if (allowed == null) return false;
             var entries = allowed.get(uuid);
@@ -150,7 +111,7 @@ public class PearlPlusConfig {
                 .map(p -> p.alias().equalsIgnoreCase(alias)).orElse(false));
             if (entries.isEmpty()) {
                 allowed.remove(uuid);
-                if (playerNames != null && (baseAccess == null || !baseAccess.containsKey(uuid))) playerNames.remove(uuid);
+                if (playerNames != null) playerNames.remove(uuid);
             }
             return removed;
         }
@@ -185,7 +146,7 @@ public class PearlPlusConfig {
             var ids = ignoredPearls.get(player + "/" + base.toLowerCase(java.util.Locale.ROOT));
             return ids != null && ids.contains(pearl);
         }
-        // Remember registered chambers so restart/rethrow cannot undo an owner's pp deny.
+        // Remember registered chambers so owners can recover their chambers after a reconnect.
         public Map<String, AutoPearl> registered = new ConcurrentHashMap<>();
 
         public synchronized AutoPearl get(String target) {

@@ -34,8 +34,6 @@ class MessageAndAccessTest {
         assertTrue(PearlCommandAccess.whitelistedClient(true,true,true,player,Set.of(player)::contains));
     }
     @Test void unlistedClientCannotManageEvenIfAllowedToPullPearls() {
-        var config=new PearlPlusConfig(); config.autoLoad.allowBase(player,"Alex","crew");
-        assertTrue(config.autoLoad.canAutoRegister(player,"crew"));
         assertFalse(PearlCommandAccess.whitelistedClient(true,true,true,player,Set.<UUID>of()::contains));
     }
     @Test void remoteChatAndDisconnectedOrUnverifiedClientsCannotGainWhitelistAccess() {

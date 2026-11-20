@@ -207,8 +207,7 @@ public class AutoLoadModule extends Module {
             var proxy = Proxy.getInstance();
             if (!proxy.isConnected() || proxy.isInQueue()) return;
             var automatic = PLUGIN_CONFIG.autoDetect.get(pearl.target());
-            if (!AutoPearlAccess.mayLoad(automatic, sender.getProfileId(), AutoDetectModule.currentScope(),
-                config.canAutoRegister(sender.getProfileId(), pearl.alias()))) return;
+            if (!AutoPearlAccess.mayLoad(automatic, sender.getProfileId(), AutoDetectModule.currentScope())) return;
             if (automatic != null) {
                 // A changed/missing trapdoor or edited built-in loader must not redirect an auto registration.
                 if (!World.isChunkLoadedBlockPos(automatic.x(), automatic.z())

@@ -68,25 +68,25 @@ class PearlPlusTest {
     @Test void updatedPermissionPreservesOrderAndExactTarget() {
         var config = new PearlPlusConfig.AutoLoadConfig();
         var uuid = UUID.randomUUID();
-        config.allow(uuid, "Player", new PearlEntry("Spawn", "Old"));
-        config.allow(uuid, "Player", new PearlEntry("Base", "Other"));
-        config.allow(uuid, "Player", new PearlEntry("spawn", "Spawn"));
+        config.assign(uuid, "Player", new PearlEntry("Spawn", "Old"));
+        config.assign(uuid, "Player", new PearlEntry("Base", "Other"));
+        config.assign(uuid, "Player", new PearlEntry("spawn", "Spawn"));
         assertEquals(List.of("spawn=Spawn", "Base=Other"), config.entries(uuid));
     }
 
     @Test void revocationByUuidNeedsNoProfileService() {
         var config = new PearlPlusConfig.AutoLoadConfig();
         var uuid = UUID.randomUUID();
-        config.allow(uuid, "Player", new PearlEntry("Spawn", "Player"));
-        assertTrue(config.deny(uuid, "SPAWN"));
+        config.assign(uuid, "Player", new PearlEntry("Spawn", "Player"));
+        assertTrue(config.removeAssignment(uuid, "SPAWN"));
         assertTrue(config.snapshot().isEmpty());
-        assertFalse(config.deny(uuid, "Spawn"));
+        assertFalse(config.removeAssignment(uuid, "Spawn"));
     }
 
     @Test void snapshotsDoNotShareMutableLists() {
         var config = new PearlPlusConfig.AutoLoadConfig();
         var uuid = UUID.randomUUID();
-        config.allow(uuid, "Player", new PearlEntry("Spawn", "Player"));
+        config.assign(uuid, "Player", new PearlEntry("Spawn", "Player"));
         config.snapshot().get(uuid).clear();
         config.entries(uuid).clear();
         assertEquals(1, config.entries(uuid).size());

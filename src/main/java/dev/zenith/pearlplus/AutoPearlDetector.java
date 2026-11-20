@@ -2,7 +2,6 @@ package dev.zenith.pearlplus;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Predicate;
 
 /** Bounded, once-per-second detection. No world mutations or block interactions. */
 public final class AutoPearlDetector {
@@ -44,20 +43,20 @@ public final class AutoPearlDetector {
     public void clear() { observations.clear(); }
 
     public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners,
-                                Predicate<UUID> whitelisted, Blocks blocks, long now) {
-        return scan(pearls, owners, whitelisted, blocks, now, (owner, pearl) -> true);
+                                 Blocks blocks, long now) {
+        return scan(pearls, owners, blocks, now, (owner, pearl) -> true);
     }
 
     public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners,
-                                Predicate<UUID> whitelisted, Blocks blocks, long now, java.util.function.BiPredicate<UUID,UUID> selectable) {
-        return scan(pearls,owners,whitelisted,blocks,now,selectable,false);
+                                 Blocks blocks, long now, java.util.function.BiPredicate<UUID,UUID> selectable) {
+        return scan(pearls,owners,blocks,now,selectable,false);
     }
-    public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners, Predicate<UUID> whitelisted,
+    public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners,
             Blocks blocks,long now,java.util.function.BiPredicate<UUID,UUID> selectable,boolean allowLatestClaim) {
-        return scan(pearls, owners, whitelisted, blocks, now, selectable, allowLatestClaim, Map.of());
+        return scan(pearls, owners, blocks, now, selectable, allowLatestClaim, Map.of());
     }
 
-    public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners, Predicate<UUID> whitelisted,
+    public List<Candidate> scan(List<Pearl> pearls, Map<Integer, Owner> owners,
             Blocks blocks, long now, java.util.function.BiPredicate<UUID,UUID> selectable, boolean allowLatestClaim,
             Map<Position, Owner> rememberedOwners) {
         if (pearls.size() > MAX_TRACKED) {
@@ -112,7 +111,7 @@ public final class AutoPearlDetector {
                 if (allowLatestClaim) {
                     var latest=entry.getValue().stream().max(Comparator.comparingLong(p->observations.get(p.uuid()).order)).orElseThrow();
                     var obs=observations.get(latest.uuid());
-                    if(obs.witnessedSpawn && now-obs.since>=SETTLE_TIME && selectable.test(obs.owner.uuid(),latest.uuid()) && whitelisted.test(obs.owner.uuid()))
+                    if(obs.witnessedSpawn && now-obs.since>=SETTLE_TIME && selectable.test(obs.owner.uuid(),latest.uuid()))
                         ready.add(new Candidate(latest.uuid(),obs.owner,entry.getKey()));
                 }
                 continue;
@@ -120,7 +119,7 @@ public final class AutoPearlDetector {
             for (Pearl pearl : entry.getValue().stream()
                 .sorted(Comparator.comparingLong(p -> observations.get(p.uuid()).order)).toList()) {
                 Observation observation = observations.get(pearl.uuid());
-                if (selectable.test(observation.effectiveOwner().uuid(), pearl.uuid()) && whitelisted.test(observation.effectiveOwner().uuid()) && now - observation.since >= SETTLE_TIME) {
+                if (selectable.test(observation.effectiveOwner().uuid(), pearl.uuid()) && now - observation.since >= SETTLE_TIME) {
                     ready.add(new Candidate(pearl.uuid(), observation.effectiveOwner(), entry.getKey()));
                     break;
                 }

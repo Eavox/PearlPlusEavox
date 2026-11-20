@@ -19,7 +19,7 @@ Left a pearl at base? Type `load <base-name>` in Minecraft and your ZenithProxy 
 
 ## Pull your first pearl
 
-Throw an ender pearl into your chamber's water or bubble column beneath a wooden trapdoor. Give it a few seconds to settle. The bot records it automatically.
+Throw an ender pearl into your chamber's water or bubble column beneath a wooden trapdoor. Give it a few seconds to settle. Anyone can register their own chamber this way. The bot records the pearl for the player who threw it.
 
 | In Minecraft | What happens |
 | --- | --- |

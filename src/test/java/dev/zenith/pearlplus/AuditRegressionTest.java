@@ -14,23 +14,23 @@ class AuditRegressionTest {
 
     @Test void freshPearlIsSelectableWhenIgnoredOldPearlSharesTheChamber() {
         var d=new AutoPearlDetector(); var old=pearl(7,2.5); var fresh=pearl(7,2.5);
-        var c=new PearlPlusConfig(); c.autoLoad.allowBase(a,"Alex","crew");
-        c.clearChamber(a,"crew",true,Set.of(old.uuid()));
-        d.scan(List.of(old,fresh),owners(),id->true,blocks,0);
-        var found=d.scan(List.of(old,fresh),owners(),id->true,blocks,6_000_000_000L,
+        var c=new PearlPlusConfig();
+        c.clearChamber(a,"crew",Set.of(old.uuid()));
+        d.scan(List.of(old,fresh),owners(),blocks,0);
+        var found=d.scan(List.of(old,fresh),owners(),blocks,6_000_000_000L,
             (owner,id)->!c.autoDetect.ignored(owner,"crew",id));
         assertEquals(1,found.size()); assertEquals(fresh.uuid(),found.getFirst().pearlUuid());
     }
     @Test void ignoredUnknownOwnerStillBlocksUnsafeSharedChamber() {
         var d=new AutoPearlDetector(); var unknown=pearl(0,2.5); var fresh=pearl(7,2.5);
-        d.scan(List.of(unknown,fresh),owners(),id->true,blocks,0);
-        assertTrue(d.scan(List.of(unknown,fresh),owners(),id->true,blocks,6_000_000_000L,
+        d.scan(List.of(unknown,fresh),owners(),blocks,0);
+        assertTrue(d.scan(List.of(unknown,fresh),owners(),blocks,6_000_000_000L,
             (owner,id)->!id.equals(unknown.uuid())).isEmpty());
     }
     @Test void ignoredOtherOwnerStillBlocksSharedChamber() {
         var d=new AutoPearlDetector(); var old=pearl(8,2.5); var fresh=pearl(7,2.5);
-        d.scan(List.of(old,fresh),owners(),id->true,blocks,0);
-        assertTrue(d.scan(List.of(old,fresh),owners(),id->true,blocks,6_000_000_000L,
+        d.scan(List.of(old,fresh),owners(),blocks,0);
+        assertTrue(d.scan(List.of(old,fresh),owners(),blocks,6_000_000_000L,
             (owner,id)->!id.equals(old.uuid())).isEmpty());
     }
     @Test void playerResetPreservesOtherPlayerAndOtherBaseMessagesOffersAndOwnership() {
@@ -41,12 +41,12 @@ class AuditRegressionTest {
         out.add(session,"Alex","home",()->{},0,home);
         offers.add(a,"Alex","crew",session,0); offers.add(b,"Bob","crew",session,0);
         var d=new AutoPearlDetector(); var pearl=pearl(8,9.5);
-        d.scan(List.of(pearl),owners(),id->true,blocks,0);
+        d.scan(List.of(pearl),owners(),blocks,0);
         scope.cancel(a,"CREW"); offers.cancel(a,"crew");
         assertFalse(cancelled.getAsBoolean()); assertTrue(home.getAsBoolean()); assertTrue(bob.getAsBoolean());
         assertEquals("pull complete",out.poll(session,0).text());
         assertNotNull(offers.reply(b,"yes",session,1)); assertNull(offers.reply(a,"yes",session,1));
-        assertEquals(b,d.scan(List.of(pearl),Map.of(),id->true,blocks,6_000_000_000L).getFirst().owner().uuid());
+        assertEquals(b,d.scan(List.of(pearl),Map.of(),blocks,6_000_000_000L).getFirst().owner().uuid());
         assertTrue(scope.token(a,"crew").getAsBoolean()); assertFalse(cancelled.getAsBoolean());
     }
     @Test void sameSessionCancellationDoesNotResetChatCooldown() {
@@ -74,26 +74,26 @@ class AuditRegressionTest {
     }
     @Test void packetEvidenceCanResolvePreviouslyUnknownOwnershipWithoutGuessing() {
         var d=new AutoPearlDetector(); var pearl=pearl(7,2.5);
-        d.scan(List.of(pearl),Map.of(),id->true,blocks,0);
-        assertTrue(d.scan(List.of(pearl),owners(),id->true,blocks,6_000_000_000L).isEmpty());
+        d.scan(List.of(pearl),Map.of(),blocks,0);
+        assertTrue(d.scan(List.of(pearl),owners(),blocks,6_000_000_000L).isEmpty());
         d.captureOwner(pearl.uuid(),new Owner(a,"Alex"));
-        assertEquals(a,d.scan(List.of(pearl),Map.of(),id->true,blocks,7_000_000_000L).getFirst().owner().uuid());
+        assertEquals(a,d.scan(List.of(pearl),Map.of(),blocks,7_000_000_000L).getFirst().owner().uuid());
     }
     @Test void ownerCannotBeOverwrittenByReusedEntityIdOrConflictingEvidence() {
         var d=new AutoPearlDetector(); var pearl=pearl(7,2.5);
         d.captureOwner(pearl.uuid(),new Owner(a,"Alex"));
-        d.scan(List.of(pearl),Map.of(),id->true,blocks,0);
+        d.scan(List.of(pearl),Map.of(),blocks,0);
         d.captureOwner(pearl.uuid(),new Owner(b,"Bob"));
-        assertEquals(a,d.scan(List.of(pearl),Map.of(7,new Owner(b,"Bob")),id->true,blocks,6_000_000_000L).getFirst().owner().uuid());
+        assertEquals(a,d.scan(List.of(pearl),Map.of(7,new Owner(b,"Bob")),blocks,6_000_000_000L).getFirst().owner().uuid());
         d.forget(pearl.uuid());
-        assertTrue(d.scan(List.of(pearl),Map.of(),id->true,blocks,7_000_000_000L).isEmpty());
+        assertTrue(d.scan(List.of(pearl),Map.of(),blocks,7_000_000_000L).isEmpty());
     }
     @Test void capturedUuidCanRefreshItsNameButNotItsOwner() {
         var d=new AutoPearlDetector(); var pearl=pearl(7,2.5);
         d.captureOwner(pearl.uuid(),new Owner(a,a.toString()));
-        d.scan(List.of(pearl),Map.of(),id->true,blocks,0);
-        assertEquals("Alex",d.scan(List.of(pearl),owners(),id->true,blocks,6_000_000_000L).getFirst().owner().name());
-        assertEquals("Alex",d.scan(List.of(pearl),Map.of(7,new Owner(b,"Bob")),id->true,blocks,7_000_000_000L).getFirst().owner().name());
+        d.scan(List.of(pearl),Map.of(),blocks,0);
+        assertEquals("Alex",d.scan(List.of(pearl),owners(),blocks,6_000_000_000L).getFirst().owner().name());
+        assertEquals("Alex",d.scan(List.of(pearl),Map.of(7,new Owner(b,"Bob")),blocks,7_000_000_000L).getFirst().owner().name());
     }
     @Test void knownLoaderCannotMoveThroughLegacyRecovery() {
         var pos=new Position(2,11,3);
@@ -118,7 +118,7 @@ class AuditRegressionTest {
     @Test void moreThan256PearlsStillStopsDetectionAsRequested() {
         var d=new AutoPearlDetector(); var many=new ArrayList<Pearl>();
         for(int i=0;i<=AutoPearlDetector.MAX_TRACKED;i++) many.add(pearl(7,2.5));
-        assertTrue(d.scan(many,owners(),id->true,blocks,6_000_000_000L).isEmpty());
+        assertTrue(d.scan(many,owners(),blocks,6_000_000_000L).isEmpty());
         assertEquals(256,AutoPearlDetector.MAX_TRACKED);
     }
 }

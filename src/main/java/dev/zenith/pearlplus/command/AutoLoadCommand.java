@@ -5,7 +5,6 @@ import com.zenith.command.api.Command;
 import com.zenith.command.api.CommandCategory;
 import com.zenith.command.api.CommandContext;
 import com.zenith.command.api.CommandUsage;
-import com.zenith.feature.api.ProfileData;
 import com.zenith.feature.whitelist.PlayerListsManager;
 import dev.zenith.pearlplus.PearlEntry;
 import dev.zenith.pearlplus.AutoPearlNaming;
@@ -47,9 +46,8 @@ public class AutoLoadCommand extends Command {
     @Override
     public CommandUsage commandUsage() {
         return CommandUsage.builder().name("pearl+").category(CommandCategory.MODULE)
-            .description("Allow players to load assigned pearls through whispers or public chat.")
-            .usageLines("<on/off>", "allow <playerName> <keyword> [pearlId]",
-                "deny <playerName/UUID> <keyword>", "reset <playerName/UUID> <keyword>", "list [page]",
+            .description("Load automatically recorded pearls through whispers or public chat.")
+            .usageLines("<on/off>", "reset <playerName/UUID> <base>", "reset all", "list [page]",
                 "stock", "refill <on/off/reset>", "status", "base [name]", "delay <0-300 seconds>", "message <text>")
             .aliases("pp").build();
     }
@@ -86,19 +84,6 @@ public class AutoLoadCommand extends Command {
                     .description(MODULE.get(AutoDetectModule.class).status() + "\n" + MODULE.get(AutoLoadModule.class).chatStatus());
                 return OK;
             }))
-            .then(literal("allow").then(argument("playerName", wordWithChars()).suggests((context,builder) -> {
-                    com.zenith.Globals.CACHE.getTabListCache().getEntries().stream().map(e->e.getName()).filter(java.util.Objects::nonNull)
-                        .filter(n->n.regionMatches(true,0,builder.getRemaining(),0,builder.getRemaining().length())).sorted(String.CASE_INSENSITIVE_ORDER).forEach(builder::suggest);
-                    return builder.buildFuture(); })
-                .then(argument("pearlName", wordWithChars())
-                    .executes(c -> { return allowPlayer(c, getString(c, "pearlName"), null); })
-                    .then(argument("pearlId", wordWithChars())
-                        .executes(c -> { return allowPlayer(c, getString(c, "pearlName"), getString(c, "pearlId")); })))))
-            .then(literal("deny").then(argument("playerName", wordWithChars()).suggests((context,builder) -> {
-                    com.zenith.Globals.CACHE.getTabListCache().getEntries().stream().map(e->e.getName()).filter(java.util.Objects::nonNull)
-                        .filter(n->n.regionMatches(true,0,builder.getRemaining(),0,builder.getRemaining().length())).sorted(String.CASE_INSENSITIVE_ORDER).forEach(builder::suggest);
-                    return builder.buildFuture(); })
-                .then(argument("pearlName", wordWithChars()).executes(c -> { return clearChamber(c, false); }))))
             .then(literal("reset").then(literal("all").executes(c -> {
                 String base=AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
                 if(base==null) { c.getSource().getEmbed().title("Set the current base first"); return ERROR; }
@@ -109,7 +94,7 @@ public class AutoLoadCommand extends Command {
                     com.zenith.Globals.CACHE.getTabListCache().getEntries().stream().map(e->e.getName()).filter(java.util.Objects::nonNull)
                         .filter(n->n.regionMatches(true,0,builder.getRemaining(),0,builder.getRemaining().length())).sorted(String.CASE_INSENSITIVE_ORDER).forEach(builder::suggest);
                     return builder.buildFuture(); })
-                .then(argument("pearlName", wordWithChars()).executes(c -> { return clearChamber(c, true); }))))
+                .then(argument("pearlName", wordWithChars()).executes(c -> { return clearChamber(c); }))))
             .then(literal("list").executes(c -> { return list(c.getSource(), 1); })
                 .then(argument("page", integer(1)).executes(c -> { return list(c.getSource(), getInteger(c, "page")); })))
             .then(literal("base").executes(c -> {
@@ -150,7 +135,7 @@ public class AutoLoadCommand extends Command {
             })));
     }
 
-    private int clearChamber(com.mojang.brigadier.context.CommandContext<CommandContext> ctx, boolean keepAccess) {
+    private int clearChamber(com.mojang.brigadier.context.CommandContext<CommandContext> ctx) {
         String player = getString(ctx, "playerName");
         UUID uuid;
         try { uuid = UUID.fromString(player); }
@@ -165,41 +150,8 @@ public class AutoLoadCommand extends Command {
         }
         String base = AutoPearlNaming.baseAlias(getString(ctx, "pearlName"));
         if (base == null) { ctx.getSource().getEmbed().title("Invalid base name"); return ERROR; }
-        MODULE.get(AutoDetectModule.class).clearChamber(uuid, base, keepAccess);
-        ctx.getSource().getEmbed().title(keepAccess ? "Chamber location cleared for " + player : "Access and chamber cleared for " + player)
-            .description(keepAccess ? "Existing base access retained. Throw a fresh pearl while the bot is nearby."
-                : "Grant access again with pp allow " + player + " " + base + ", then throw a fresh pearl nearby.");
-        return OK;
-    }
-
-    private int allowPlayer(com.mojang.brigadier.context.CommandContext<CommandContext> ctx, String alias, String target) {
-        if (!PearlEntry.validToken(alias) || (target != null && !PearlEntry.validToken(target))) {
-            ctx.getSource().getEmbed().title("Invalid keyword or pearl ID")
-                .description("Use 1-128 characters, without whitespace, control characters, or '='.");
-            return ERROR;
-        }
-        if (target != null && CONFIG.client.extra.pearlLoader.pearls.stream().noneMatch(p -> p.id().equals(target))) {
-            ctx.getSource().getEmbed().title("Pearl ID not found: " + target)
-                .description("Register it with pearlLoader add first. IDs are case-sensitive.");
-            return ERROR;
-        }
-        String name = getString(ctx, "playerName");
-        var profile = PlayerListsManager.getProfileFromUsername(name);
-        if (profile.isEmpty()) {
-            ctx.getSource().getEmbed().title("Profile lookup failed: " + name);
-            return ERROR;
-        }
-        ProfileData player = profile.get();
-        if (target == null) {
-            String base = AutoPearlNaming.baseAlias(alias);
-            PLUGIN_CONFIG.autoLoad.allowBase(player.uuid(), player.name(), base);
-            ctx.getSource().getEmbed().title("Allowed " + player.name() + " at " + base)
-                .description("PearlPlus access only. Automatic setup will assign their detected chamber; Zenith login access is unchanged.");
-            return OK;
-        }
-        var pearl = new PearlEntry(alias, target);
-        PLUGIN_CONFIG.autoLoad.allow(player.uuid(), player.name(), pearl);
-        ctx.getSource().getEmbed().title("Allowed " + player.name() + " -> " + pearl.serialize());
+        MODULE.get(AutoDetectModule.class).clearChamber(uuid, base);
+        ctx.getSource().getEmbed().title("Chamber cleared for " + player).description("Throw a fresh pearl while the bot is nearby.");
         return OK;
     }
 
