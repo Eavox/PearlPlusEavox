@@ -274,6 +274,8 @@ public class AutoDetectModule extends Module {
         var config=PLUGIN_CONFIG; var players=new HashSet<UUID>();
         config.autoDetect.snapshot().values().stream().filter(c->c.alias().equalsIgnoreCase(base)).forEach(c->players.add(c.owner()));
         config.autoLoad.snapshot().forEach((id,list)->{if(list.stream().flatMap(v->PearlEntry.parse(v).stream()).anyMatch(e->e.alias().equalsIgnoreCase(base))) players.add(id);});
+        // Nothing to clear: leave the pearl exclusions untouched so fresh pearls still register.
+        if(players.isEmpty()) return 0;
         var visible=new HashSet<UUID>();
         for(var e:CACHE.getEntityCache().getEntities().values()) if(e.getEntityType()==EntityType.ENDER_PEARL) visible.add(e.getUuid());
         synchronized(config.autoDetect) { config.autoDetect.resetPearls.put(base,visible); }

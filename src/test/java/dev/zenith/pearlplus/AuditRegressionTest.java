@@ -33,19 +33,17 @@ class AuditRegressionTest {
         assertTrue(d.scan(List.of(old,fresh),owners(),blocks,6_000_000_000L,
             (owner,id)->!id.equals(old.uuid())).isEmpty());
     }
-    @Test void playerResetPreservesOtherPlayerAndOtherBaseMessagesOffersAndOwnership() {
-        var scope=new InteractionScope(); var out=new ChatOutbox(); var offers=new RefillOffers();
+    @Test void playerResetPreservesOtherPlayerAndOtherBaseMessagesAndOwnership() {
+        var scope=new InteractionScope(); var out=new ChatOutbox();
         var cancelled=scope.token(a,"crew"); var home=scope.token(a,"home"); var bob=scope.token(b,"crew");
         out.add(session,"Alex","cancel",()->{},0,cancelled);
         out.add(session,"Bob","pull complete",()->{},0,bob);
         out.add(session,"Alex","home",()->{},0,home);
-        offers.add(a,"Alex","crew",session,0); offers.add(b,"Bob","crew",session,0);
         var d=new AutoPearlDetector(); var pearl=pearl(8,9.5);
         d.scan(List.of(pearl),owners(),blocks,0);
-        scope.cancel(a,"CREW"); offers.cancel(a,"crew");
+        scope.cancel(a,"CREW");
         assertFalse(cancelled.getAsBoolean()); assertTrue(home.getAsBoolean()); assertTrue(bob.getAsBoolean());
         assertEquals("pull complete",out.poll(session,0).text());
-        assertNotNull(offers.reply(b,"yes",session,1)); assertNull(offers.reply(a,"yes",session,1));
         assertEquals(b,d.scan(List.of(pearl),Map.of(),blocks,6_000_000_000L).getFirst().owner().uuid());
         assertTrue(scope.token(a,"crew").getAsBoolean()); assertFalse(cancelled.getAsBoolean());
     }

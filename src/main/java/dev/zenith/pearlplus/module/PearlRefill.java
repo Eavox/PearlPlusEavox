@@ -12,7 +12,6 @@ import com.zenith.feature.player.RotationHelper;
 import com.zenith.mc.block.BlockPos;
 import com.zenith.util.config.Config.Client.Extra.PearlLoader.Pearl;
 import com.zenith.util.RequestFuture;
-import dev.zenith.pearlplus.RefillOffers;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.DropItemAction;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
@@ -32,13 +31,11 @@ final class PearlRefill {
     private final dev.zenith.pearlplus.InteractionScope scopes;
     PearlRefill(OutgoingChat chat, dev.zenith.pearlplus.InteractionScope scopes) { this.chat = chat; this.scopes = scopes; }
     void cancel(UUID player, String base) {
-        offers.cancel(player, base);
         deliveries.removeIf(d -> {
             if (d.player().equals(player) && d.base().equalsIgnoreCase(base)) { d.valid().set(false); return true; }
             return false;
         });
     }
-    private final RefillOffers offers = new RefillOffers();
     private final AtomicLong generation = new AtomicLong();
     private final ConcurrentLinkedQueue<Delivery> deliveries = new ConcurrentLinkedQueue<>();
     private record Delivery(RequestFuture future, AtomicBoolean packetCreated, AtomicBoolean valid, dev.zenith.pearlplus.DropReceipt receipt,
@@ -46,7 +43,6 @@ final class PearlRefill {
 
     void clear() {
         generation.incrementAndGet();
-        offers.clear();
         deliveries.forEach(d -> d.valid().set(false));
         deliveries.clear();
     }

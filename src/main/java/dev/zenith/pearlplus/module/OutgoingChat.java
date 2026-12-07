@@ -14,7 +14,6 @@ final class OutgoingChat {
     void clear() { queue.clear(); }
     String status() { return status + "\n" + queue.status() + " (submission is not server delivery confirmation)"; }
     void whisper(String recipient, String text) { enqueue(recipient, text, () -> {}); }
-    void publicMessage(String text) { enqueue(null, text, () -> {}); }
     void enqueue(String recipient, String text, Runnable onDispatch) {
         enqueue(recipient, text, onDispatch, () -> true);
     }

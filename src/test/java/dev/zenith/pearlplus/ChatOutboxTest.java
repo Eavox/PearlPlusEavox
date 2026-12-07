@@ -32,13 +32,12 @@ class ChatOutboxTest {
         for (int i=0;i<ChatOutbox.CAPACITY;i++) add(null, "message", 0);
         assertFalse(queue.add(session, null, "overflow", () -> {}, 0));
     }
-    @Test void offerTimeoutStartsWhenPromptIsDispatchedNotWhenQueued() {
-        var offers = new RefillOffers();
-        var player = java.util.UUID.randomUUID();
-        queue.add(session, "Eavox", "offer", () -> offers.add(player, "Eavox", "crew", session, 30_000_000_000L), 0);
-        assertNull(offers.reply(player, "yes", session, 1));
+    @Test void dispatchCallbackRunsWhenMessageIsPolledNotWhenQueued() {
+        var dispatched = new java.util.concurrent.atomic.AtomicBoolean();
+        queue.add(session, "Eavox", "message", () -> dispatched.set(true), 0);
+        assertFalse(dispatched.get());
         queue.poll(session, 30_000_000_000L).onDispatch().run();
-        assertNotNull(offers.reply(player, "yes", session, 80_000_000_000L));
+        assertTrue(dispatched.get());
     }
     @Test void publicCompletionAlwaysIncludesPlayerAndPrivateCompletionNeverDoes() {
         assertEquals("Eavox has been pulled !", PullAnnouncement.format(true, "Someone pulled", "Eavox", "crew", "12:00"));

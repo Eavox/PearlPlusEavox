@@ -332,8 +332,4 @@ public class AutoLoadModule extends Module {
             }
         }, delay, TimeUnit.SECONDS);
     }
-
-    private void sendPublicMessage(String message) {
-        chat.publicMessage(message);
-    }
 }
