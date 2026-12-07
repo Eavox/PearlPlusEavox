@@ -41,5 +41,9 @@ Run these in the Zenith console.
 | `pp status` | Check what the bot can see if a pearl hasn't registered. |
 | `pp refill on` / `pp refill off` | Choose whether the bot drops a spare pearl for arriving players when it has one. |
 | `pp stock` | Check how many spare pearls the bot is carrying. |
+| `pp reset <player> <base>` | Clear one player's chamber so they can register a fresh pearl. Tells you if nothing was found. |
+| `pp reset all` | Clear every player's chamber at the current base. |
 
 </details>
+
+> **Upgrading from 1.1.20:** the `baseAccess` grants are removed, `pp allow` and `pp deny` no longer exist, and any player can register a chamber by throwing a pearl.

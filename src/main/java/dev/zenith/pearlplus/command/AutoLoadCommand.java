@@ -88,6 +88,7 @@ public class AutoLoadCommand extends Command {
                 String base=AutoPearlNaming.baseAlias(PLUGIN_CONFIG.autoDetect.baseName);
                 if(base==null) { c.getSource().getEmbed().title("Set the current base first"); return ERROR; }
                 int count=MODULE.get(AutoDetectModule.class).resetAll(base);
+                if(count==0) { c.getSource().getEmbed().title("No chambers to clear at " + base); return ERROR; }
                 c.getSource().getEmbed().title("Cleared chamber locations for " + count + " players at " + base);
                 return OK;
             })).then(argument("playerName", wordWithChars()).suggests((context,builder) -> {
@@ -150,7 +151,10 @@ public class AutoLoadCommand extends Command {
         }
         String base = AutoPearlNaming.baseAlias(getString(ctx, "pearlName"));
         if (base == null) { ctx.getSource().getEmbed().title("Invalid base name"); return ERROR; }
-        MODULE.get(AutoDetectModule.class).clearChamber(uuid, base);
+        if (!MODULE.get(AutoDetectModule.class).clearChamber(uuid, base)) {
+            ctx.getSource().getEmbed().title("No chamber found for " + player + " at " + base);
+            return ERROR;
+        }
         ctx.getSource().getEmbed().title("Chamber cleared for " + player).description("Throw a fresh pearl while the bot is nearby.");
         return OK;
     }

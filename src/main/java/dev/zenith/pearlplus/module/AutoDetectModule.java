@@ -277,8 +277,9 @@ public class AutoDetectModule extends Module {
         var visible=new HashSet<UUID>();
         for(var e:CACHE.getEntityCache().getEntities().values()) if(e.getEntityType()==EntityType.ENDER_PEARL) visible.add(e.getUuid());
         synchronized(config.autoDetect) { config.autoDetect.resetPearls.put(base,visible); }
-        for(var id:players) { MODULE.get(AutoLoadModule.class).cancelPlayer(id,base); config.clearChamber(id,base,Set.of()); }
-        livePearls=Map.of(); saveConfigAsync(); return players.size();
+        int cleared=0;
+        for(var id:players) { MODULE.get(AutoLoadModule.class).cancelPlayer(id,base); if(config.clearChamber(id,base,Set.of())) cleared++; }
+        livePearls=Map.of(); saveConfigAsync(); return cleared;
     }
 
     private boolean claimOccupiedPosition(AutoPearlDetector.Candidate candidate,String base) {
@@ -289,10 +290,11 @@ public class AutoDetectModule extends Module {
         var previous=PLUGIN_CONFIG.autoDetect.get(target);
         if(!ready.contains(target) || !target.startsWith("auto-") || previous==null || !scope.equals(previous.scope()) || !base.equalsIgnoreCase(previous.alias())
             || previous.x()!=pos.x() || previous.y()!=pos.y() || previous.z()!=pos.z()) return false;
+        // Read the name first: handoff drops the previous owner's saved name once they have no chambers left.
+        String previousName=PLUGIN_CONFIG.autoLoad.displayName(previous.owner());
         if(!PLUGIN_CONFIG.handoff(target,previous,candidate.owner().uuid(),candidate.owner().name())) return false;
         MODULE.get(AutoLoadModule.class).whisper(candidate.owner().uuid(),base,candidate.owner().name(),
-            "Your pearl is saved at " + base + ". This chamber previously belonged to "
-            + PLUGIN_CONFIG.autoLoad.displayName(previous.owner()) + ".");
+            "Your pearl is saved at " + base + ". This chamber previously belonged to " + previousName + ".");
         return true;
     }
     private LoaderBinding.Index index(Map<String, AutoPearl> saved, Map<UUID,List<String>> permissions) {
